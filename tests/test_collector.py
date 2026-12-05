@@ -193,3 +193,15 @@ def test_write_cog_roundtrip(tmp_path):
         assert s.descriptions == ("B02", "B03", "SCL")
         np.testing.assert_array_equal(s.read(1), bands[0])
         assert (s.read(3) == 4).all()
+
+
+def test_select_per_month_counts_done_dates():
+    g = box(0, 0, 1, 1)
+    it = lambda cl: [_item("d", "T", cl, g)]
+    plan = [("2024-04-10", it(5), 1.0, "done"), ("2024-04-20", it(1), 1.0, "todo"),
+            ("2024-05-02", it(9), 0.9, "todo"), ("2024-05-12", it(3), 1.0, "todo"),
+            ("2024-05-22", it(1), 1.0, "todo"), ("2024-06-01", it(1), 0.5, "low_coverage")]
+    out = C.select_per_month(plan, 1)
+    assert [p[0] for p in out] == ["2024-05-22"]          # April already has a done date
+    out2 = C.select_per_month(plan, 2)
+    assert [p[0] for p in out2] == ["2024-04-20", "2024-05-12", "2024-05-22"]

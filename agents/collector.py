@@ -58,7 +58,7 @@ INDEX_COLUMNS = [
     "date", "product_id", "tiles", "cloud_pct", "aoi_cloud_pct", "valid_pct",
     "path", "tiles_dir", "n_tiles", "status", "processed_at",
 ]
-EST_GB_PER_DATE = 0.4               # rough upper bound (full AOI, ZSTD COG + VRT tiles)
+EST_GB_PER_DATE = 0.35              # rough upper bound (full AOI, COG + VRT tiles)
 
 
 # --------------------------------------------------------------------------
@@ -159,6 +159,25 @@ def group_by_date(items: list[S2Item]) -> dict[str, list[S2Item]]:
     for it in items:
         groups.setdefault(it.date, []).append(it)
     return dict(sorted(groups.items()))
+
+
+def select_per_month(plan: list[tuple], k: int) -> list[tuple]:
+    """Keep at most ``k`` dates per calendar month (dates already done count towards ``k``).
+
+    ``plan`` items are ``(date, items, coverage, status)``. Among the ``todo`` dates of a
+    month, the best ones are kept: highest AOI coverage first, then lowest mean cloud.
+    Used to spread a few good images over a seasonal window (for composites).
+    """
+    by_month: dict[str, list[tuple]] = {}
+    for p in plan:
+        by_month.setdefault(p[0][:7], []).append(p)
+    out = []
+    for month, ps in sorted(by_month.items()):
+        n_done = sum(1 for p in ps if p[3] == "done")
+        todo = [p for p in ps if p[3] == "todo"]
+        todo.sort(key=lambda p: (-round(p[2], 2), float(np.mean([i.cloud for i in p[1]])) if p[1] else 100))
+        out += todo[: max(0, k - n_done)]
+    return sorted(out, key=lambda p: p[0])
 
 
 def select_items_for_aoi(items: list[S2Item], aoi, target_epsg: int = 32629,
@@ -582,6 +601,19 @@ def write_cog(path: str | Path, bands: np.ndarray, scl: np.ndarray, grid: Grid,
     tmp.unlink()
 
 
+def domain_mask(grid: Grid, forest_path: str | Path, buffer_m: float) -> np.ndarray | None:
+    """Forest polygons + ``buffer_m`` rasterised on the grid (True = keep). None if missing."""
+    import geopandas as gpd
+    from rasterio.features import rasterize
+
+    forest_path = Path(forest_path)
+    if not forest_path.exists():
+        return None
+    gdf = gpd.read_file(forest_path).to_crs(grid.crs)
+    return rasterize(((g, 1) for g in gdf.geometry.buffer(buffer_m)), out_shape=(grid.height, grid.width),
+                     transform=grid.transform, fill=0, dtype="uint8").astype(bool)
+
+
 def forest_tile_mask(grid: Grid, forest_path: str | Path, buffer_m: float, size: int) -> dict | None:
     """(row, col) -> True for the tiles that touch the buffered forest polygons."""
     import geopandas as gpd
@@ -609,7 +641,7 @@ def forest_tile_mask(grid: Grid, forest_path: str | Path, buffer_m: float, size:
 # --------------------------------------------------------------------------
 def collect(start: str, end: str, max_cloud: float | None = None,
             config_path: str | Path | None = None, max_dates: int | None = None,
-            dry_run: bool = False, force: bool = False) -> pd.DataFrame:
+            dry_run: bool = False, force: bool = False, per_month: int | None = None) -> pd.DataFrame:
     """Collect Sentinel-2 L2A images for the AOI between ``start`` and ``end``.
 
     Parameters
@@ -620,6 +652,7 @@ def collect(start: str, end: str, max_cloud: float | None = None,
     max_dates : int      Process at most this many new dates (for small tests).
     dry_run : bool       Only search and print the plan (no credentials, no download).
     force : bool         Re-process dates already in the index.
+    per_month : int      Keep only the best N dates per month (coverage, then cloud).
 
     Returns
     -------
@@ -646,7 +679,7 @@ def collect(start: str, end: str, max_cloud: float | None = None,
         plan.append((date, selected, cov, status))
         log.info("%s  coverage %3.0f%%  tiles %-30s  %s", date, 100 * cov,
                  ",".join(f"{i.tile}({i.cloud:.0f}%)" for i in selected), status)
-    todo = [p for p in plan if p[3] == "todo"]
+    todo = select_per_month(plan, per_month) if per_month else [p for p in plan if p[3] == "todo"]
     if max_dates is not None:
         todo = todo[:max_dates]
     log.info("%d date(s) to process", len(todo))
@@ -657,6 +690,12 @@ def collect(start: str, end: str, max_cloud: float | None = None,
     if cfg["tiles"]["only_forest"]:
         keep = forest_tile_mask(grid, project_path(cfg["aoi"]["forest_mask"]),
                                 cfg["aoi"]["forest_buffer_m"], cfg["tiles"]["size"])
+    store = None                     # pixels kept on disk (forest domain); the rest -> nodata
+    if st.get("keep_buffer_m") is not None:
+        store = domain_mask(grid, project_path(cfg["aoi"]["forest_mask"]), st["keep_buffer_m"])
+        if store is not None:
+            log.info("storing only the forest domain (+%s m): %.0f %% of the AOI",
+                     st["keep_buffer_m"], 100 * store.mean())
     data_dir = project_path(st["raw_dir"]).parent
     band_names = list(s2["bands"].keys())
     rows = []
@@ -676,10 +715,14 @@ def collect(start: str, end: str, max_cloud: float | None = None,
             t0 = time.time()
             bands, scl = read_date_mosaic(selected, grid, cfg)
             invalid = build_cloud_mask(scl, s2["mask_scl_classes"])
+            if store is not None:
+                scl[~store] = 0
+                invalid |= ~store
             bands[:, invalid] = NODATA
             covered = scl != 0
             aoi_cloud = float(100 * np.isin(scl[covered], CLOUD_CLASSES).mean()) if covered.any() else 100.0
-            valid = valid_percentage(invalid)
+            # valid % is measured inside the stored domain (or the whole AOI)
+            valid = valid_percentage(invalid[store]) if store is not None else valid_percentage(invalid)
             row = dict(date=date, product_id=";".join(i.id for i in selected),
                        tiles=";".join(i.tile for i in selected),
                        cloud_pct=round(float(np.mean([i.cloud for i in selected])), 2),
@@ -718,8 +761,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--config", default=None, help="path to config.yaml")
     p.add_argument("--dry-run", action="store_true", help="search only, no download")
     p.add_argument("--force", action="store_true", help="re-process dates already indexed")
+    p.add_argument("--per-month", type=int, default=None, help="keep the best N dates per month")
     a = p.parse_args(argv)
-    df = collect(a.start, a.end, a.max_cloud, a.config, a.max_dates, a.dry_run, a.force)
+    df = collect(a.start, a.end, a.max_cloud, a.config, a.max_dates, a.dry_run, a.force, a.per_month)
     if not df.empty:
         print(df[["date", "tiles", "cloud_pct", "valid_pct", "n_tiles", "status"]].to_string(index=False))
 

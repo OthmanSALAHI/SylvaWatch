@@ -11,6 +11,7 @@ Scope, classes and metrics: [docs/scope.md](docs/scope.md).
 | Agent | Module | Status |
 |---|---|---|
 | Collecteur-Imagerie | `agents/collector.py` | **done** (Phase 2) |
+| Reference data | `agents/reference.py`, `agents/labeling.py` | **done** (Phase 3) |
 | Détecteur-Changement | `agents/detector.py` | stub (Phase 4) |
 | Classificateur-Cause | `agents/classifier.py` | stub |
 | Alerteur-Géolocalisé | `agents/alerter.py` | stub |
@@ -98,7 +99,26 @@ Stored values: int16, reflectance × 10000, nodata = −32768; band 7 = SCL.
 
 Rebuild the forest mask from OpenStreetMap: `python tools/build_forest_mask.py`.
 
-## 4. Tests and check notebook
+## 4. Reference data (Phase 3)
+
+```powershell
+python -m agents.reference                       # all steps
+python -m agents.reference --steps mask,labels   # rebuild only some steps
+```
+
+Hansen GFC v1.13, ESA WorldCover 2021, OPERA DIST-ANN (needs `EARTHDATA_TOKEN` in `.env`:
+free account at <https://urs.earthdata.nasa.gov/users/new> → *Generate Token*), forest mask,
+`data/labels/loss_<year>.tif`, and 150 points to label by hand
+(`notebooks/02_reference_data.ipynb`, last cell: `LabelTool().show()`).
+Details and choices: [docs/reference_data.md](docs/reference_data.md).
+
+Collecting seasonal images for the composites (best date per month, April–September):
+
+```powershell
+python -m agents.collector --start 2023-04-01 --end 2023-09-30 --max-cloud 30 --per-month 1
+```
+
+## 5. Tests and check notebook
 
 ```powershell
 python -m pytest -q

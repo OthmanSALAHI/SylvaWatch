@@ -8,6 +8,10 @@
 data/*
 !data/aoi/
 !data/aoi/**
+# manual validation labels are small and precious: keep them in git
+!data/labels/
+data/labels/*
+!data/labels/manual_points.geojson
 
 # Models and large outputs
 models/*

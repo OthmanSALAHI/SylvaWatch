@@ -41,10 +41,39 @@ tiles:
   # gtiff: real GeoTIFF tiles (pixels copied, ~250 MB more per date for the full AOI)
   format: vrt
 
-detection:                                    # used from Phase 4
-  ndvi_forest_min: 0.45                       # NDVI above this (reference season) = forest
-  ndvi_drop: 0.20                             # NDVI drop between same-season images = candidate loss
-  min_area_ha: 0.5                            # minimum clearing size
+composites:                                   # Phase 4: seasonal median composites
+  dir: data/composites
+  windows:                                    # MM-DD, inclusive; always compared year to year
+    spring: ["04-01", "06-30"]                # green season: early detection mode runs here
+    dry: ["07-01", "09-30"]                   # dry season: grass is dry, trees stay green
+  default_window: spring
+  min_obs: 1                                  # min valid observations per pixel
+  years: [2021, 2022, 2023, 2024, 2025]
+
+detection:                                    # Phase 4 (agents/detector.py)
+  dir: data/detections
+  gpkg: data/detections/detections.gpkg
+  diff:
+    index: NDVI
+    threshold: 0.25                           # NDVI(N-1) - NDVI(N) > threshold
+  zscore:
+    indices: [NDVI, NBR]
+    combine: both                             # both | either | mean (how NDVI and NBR z are combined)
+    threshold: 2.0                            # flag when z < -threshold
+    min_baseline_years: 2                     # need at least 2 previous years
+    min_std: 0.03                             # floor on the baseline std (index units)
+  min_area_ha: 0.5                            # minimum clearing size (50 px at 10 m)
+  opening_radius_px: 1                        # morphological opening (3x3)
+  early:
+    window: spring                            # same-season baseline for single images
+    threshold: 0.25                           # NDVI drop vs baseline mean
+    confirm_days: 30                          # confirmed if flagged again within this many days
+    min_baseline_years: 1
+
+evaluation:                                   # Phase 4 (agents/evaluate.py)
+  year_tolerance: 1                           # also count Hansen loss of year N-1 as a match (lenient)
+  diff_thresholds: [0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40]
+  zscore_thresholds: [1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0]
 
 storage:
   raw_dir: data/raw
@@ -52,6 +81,46 @@ storage:
   index: data/index.csv
   cog_compress: ZSTD                          # lossless (ZSTD level 9 + predictor)
   cog_overviews: false                        # overviews add ~35 % to the file size
-  cog_max_z_error: 0                          # > 0 = near-lossless LERC_ZSTD (e.g. 5 -> ~-40 % size)
-  max_data_gb: 5.0                            # stop collecting above this size of data/
+  # > 0 = near-lossless LERC_ZSTD: max error 5 = 0.0005 reflectance (far below Sentinel-2
+  # radiometric uncertainty), ~-40 % file size. Used from Phase 4 to fit the disk budget.
+  cog_max_z_error: 5
+  keep_buffer_m: 1000                         # store only OSM forest + 1 km (null = whole AOI)
+  max_data_gb: 8.0                            # stop collecting above this size of data/
   min_free_gb: 5.0                            # stop if the disk has less free space than this
+
+reference:                                    # Phase 3 (agents/reference.py)
+  hansen:
+    base_url: "https://storage.googleapis.com/earthenginepartners-hansen"
+    version: "GFC-2025-v1.13"                 # latest release (2000-2025), checked 2026-12-05
+    granule: "40N_010W"                       # 10x10 deg tile named by its top-left corner
+    layers: [treecover2000, lossyear, datamask]
+    dir: data/reference/hansen
+  worldcover:
+    url_template: "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_{tile}_Map.tif"
+    tiles: [N33W009, N33W006]                 # 3x3 deg tiles named by their lower-left corner
+    tree_class: 10
+    path: data/reference/worldcover/worldcover_2021_10m.tif
+  forest_mask:
+    path: data/reference/forest_mask.tif
+    candidates_path: data/reference/forest_mask_candidates.tif
+    compare_thresholds: [25, 30]              # Hansen treecover2000 thresholds compared (%)
+    hansen_threshold: 25                      # threshold used when "hansen" is a source
+    # final mask = (OR of these sources) AND forest domain, minus Hansen loss before 2021.
+    # available: hansen, worldcover_tree, worldcover_shrub, s2_dry_ndvi (Phase 4)
+    sources: [hansen, worldcover_tree, worldcover_shrub]
+    domain_buffer_m: 1000                     # OSM forest polygons + buffer = forest domain
+    s2_dry_ndvi_path: data/reference/s2_dry_tree_2021.tif   # written in Phase 4 (composites)
+  dist:
+    short_name: OPERA_L3_DIST-ANN-HLS_V1      # annual summary of DIST-ALERT (NASA LP DAAC)
+    years: [2023, 2024, 2025]                 # DIST starts on 2023-01-01
+    layers: [VEG-DIST-STATUS, VEG-DIST-DATE, VEG-ANOM-MAX]
+    dir: data/reference/dist_alert
+
+labels:
+  dir: data/labels
+  years: [2021, 2022, 2023, 2024, 2025]       # Hansen loss years inside the window
+  manual_points: data/labels/manual_points.geojson
+  point_years: [2022, 2023, 2024, 2025]       # year N needs a composite of year N-1 in the window
+  n_loss: 75
+  n_noloss: 75
+  seed: 42
