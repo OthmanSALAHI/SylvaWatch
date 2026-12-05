@@ -1,0 +1,41 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Maamora forest AOI (full massif)",
+        "crs_note": "WGS84 lon/lat; processing grid EPSG:32629",
+        "bbox_source": "user bbox (-6.80..-6.25, 33.95..34.30) extended east to cover cantons D/E; checked against OSM forest polygons and published extent 6d00'-6d45'W, 34d00'-34d20'N",
+        "created": "2026-12-05"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -6.8,
+              33.95
+            ],
+            [
+              -5.95,
+              33.95
+            ],
+            [
+              -5.95,
+              34.36
+            ],
+            [
+              -6.8,
+              34.36
+            ],
+            [
+              -6.8,
+              33.95
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+# Conda environment for the Maamora deforestation early-detection project.
+# Create (inside the project, as decided):
+#   conda env create -f environment.yml -p .conda\deforest
+# Activate:
+#   conda activate .\.conda\deforest
+name: deforest
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.11
+  # Raster / vector geospatial stack
+  - rasterio
+  - geopandas
+  - shapely
+  - pyproj
+  - xarray
+  - rioxarray
+  # STAC search and HTTP / S3 access
+  - pystac-client
+  - requests
+  - boto3
+  # Utilities
+  - numpy
+  - pandas
+  - pyyaml
+  - python-dotenv
+  - tqdm
+  # Visualisation and notebooks
+  - matplotlib-base
+  - folium
+  - ipykernel        # kernel for Jupyter / VS Code
+  - nbclient         # run notebooks from the command line
+  - nbformat
+  - nbconvert-core
+  # Tests
+  - pytest
+  # --- Phase 5 (deep learning) -- do NOT install yet -----------------------
+  # - pytorch
+  # - torchvision
+  # - torchgeo
+  # (CPU build on Windows: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+  #  then pip install torchgeo)

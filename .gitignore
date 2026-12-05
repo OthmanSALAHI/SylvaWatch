@@ -1,0 +1,27 @@
+# Secrets
+.env
+
+# Conda env and package cache kept inside the project
+.conda/
+
+# Data: everything except the AOI files
+data/*
+!data/aoi/
+!data/aoi/**
+
+# Models and large outputs
+models/*
+!models/.gitkeep
+
+# Python / Jupyter
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+*.egg-info/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
