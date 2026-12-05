@@ -11,6 +11,7 @@ dependencies:
   - python=3.11
   # Raster / vector geospatial stack
   - rasterio
+  - libgdal-jp2openjpeg   # GDAL JPEG2000 driver (Sentinel-2 .jp2 files)
   - geopandas
   - shapely
   - pyproj
@@ -35,6 +36,11 @@ dependencies:
   - nbconvert-core
   # Tests
   - pytest
+  - pip
+  - pip:
+      # The conda-forge zeromq build crashes the Jupyter kernel on this Windows build
+      # ("Bad file descriptor (epoll.cpp:73)"); the pip wheel bundles a working libzmq.
+      - pyzmq==26.2.0
   # --- Phase 5 (deep learning) -- do NOT install yet -----------------------
   # - pytorch
   # - torchvision

@@ -48,6 +48,11 @@ conda activate .\.conda\deforest
 `C:\ProgramData\anaconda3\Scripts\conda.exe`.) torch/torchgeo are listed but commented
 out in `environment.yml`; they are installed in Phase 5.
 
+Always **activate** the env before running anything: activation sets `GDAL_DATA`,
+`PROJ_DATA` and `GDAL_DRIVER_PATH`. Without `GDAL_DRIVER_PATH`, GDAL cannot load the
+JPEG2000 plugin (`libgdal-jp2openjpeg`) and reading Sentinel-2 `.jp2` files fails with
+*"plugin gdal_JP2OpenJPEG.dll is not available"*.
+
 ## 2. Copernicus Data Space Ecosystem (CDSE) credentials
 
 Free account, needed to read Sentinel-2 files (the STAC search itself is public).
