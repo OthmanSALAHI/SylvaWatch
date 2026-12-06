@@ -1,6 +1,6 @@
 # Détection précoce de la déforestation par télédétection — Maamora (Maroc)
 
-AI Agentique (S9) — Othman SALAHI, Groupe 2.
+AI Agentique (S9) — Othman SALAHI/Abderrahmane HASSANI, Groupe 2.
 
 An agentic system that detects forest loss in the Maamora forest from free Sentinel-2
 images as early as possible, estimates its cause and produces geolocated alerts.
