@@ -65,4 +65,20 @@ The detailed steps are in [steps.md](steps.md).*
   method; `make_valid` before overlap tests (GEOS error); thumbnails 239 → 37 MB (JPEG), e-mail 163 → 0.7 MB
   (25 most recent high-priority alerts, the rest counted).
 - **Limits:** no real e-mail sent (needs an SMTP app password and the user's yes); feedback not yet used.
-- **Tests:** 113 passed (8 in `test_phase7.py`).
+- **Tests:** 113 passed (12 in `test_phase7.py`).
+
+## Phase 8 — Orchestration and optional agentic layer
+
+- **Built:** deterministic runner `orchestrator/pipeline.py` (plain Python, Prefect not installed): collect →
+  composites → early mode → annual detection → causes → alerts → export + e-mail (dry run); retries with
+  doubling delay, step timings, one log per run, `data/state.json` with a signature per product (idempotent),
+  `--backfill --year N`, `--incremental`, `--no-collect`, `--agent`. Optional supervisor
+  `orchestrator/supervisor.py` (Groq, tool calls, number guard, rules / templates without a key) that only
+  decides on borderline images and writes French summaries and the run report. `docs/architecture.md` (Mermaid,
+  `schtasks` command — task not created). End-to-end test on synthetic images in ~2 s.
+- **Real run** (29 images, empty database): 26 steps, 0 failed, **46 min**; 2,924 alerts (15,808 ha), 244 high
+  priority; **second run 2.6 s, all steps skipped**. Fixed on the way: early mode added as a step, existing
+  composites adopted after a lost state file, run report always written.
+- **Limits:** no scheduled task (needs your OK); the supervisor was tested with a scripted client only (no Groq
+  key in `.env`).
+- **Tests:** 113 passed (8 in `test_phase8.py`).

@@ -301,3 +301,16 @@ problems met. Detailed results are in the other documents:
 6. **Tests** (`tests/test_phase8.py`, 7): retries and back-off, state signatures, rule decisions, template and
    number guard, summaries without key, scripted LLM tool loop with a rejected hallucination, **end-to-end on
    synthetic images** (4 dates → composites → 1 detection → 1 alert → rerun skips everything) in ~2 s.
+7. **Real run** (`python -m orchestrator.pipeline --incremental --no-collect`, 29 images, empty alert database).
+   What the real data changed:
+   - **Early mode was not a pipeline step** (only a CLI) → new step `early/{year}`, run once per year inside the
+     year chain, after the composites it needs (a first version ran it before them and broke the idempotence
+     test); its signature is part of the alert signature, so new early polygons redo the alerts.
+   - **Composites rebuilt after `state.json` was deleted** → an existing composite whose stored image dates
+     match is adopted instead of rebuilt (`composite_dates`; tested).
+   - **Run report** was written only with `--agent` → always written (tables; the LLM paragraph only with
+     `--agent`), inside a `try` so it can never fail a run.
+   - The classify step rebuilds the features (`rebuild_features=True`) so they always match the polygons.
+   Result: 26 steps, 0 failed, 46 min (early 849 s, detect 597 s, classify 665 s, alerts 647 s); 2,924 alerts;
+   **second run 2.6 s, all 25 steps skipped**. Dashboard checked on this database in the browser.
+   Tests: 113 passed (8 in `test_phase8.py`).
