@@ -1,0 +1,37 @@
+# Progress — one entry per phase
+
+*Short summary written at the end of each phase (tests run, what changed, main numbers, what is left).
+The detailed steps are in [steps.md](steps.md).*
+
+---
+
+## Phase 4 — Baseline change detector
+
+- **Built:** seasonal median composites (spring Apr–Jun, dry Jul–Sep, 2021–2025, 29 images); `diff`
+  (dNDVI) and `zscore` (NDVI and NBR vs all earlier years) detectors; clean-up and polygons in
+  `detections.gpkg`; single-image early mode with first / confirmed dates; `agents/evaluate.py`
+  (pixel and object P/R/F1, sweeps, PR curves, operating point, DIST delay, manual points); case maps.
+- **Main numbers** ([results_baseline.md](results_baseline.md)): pooled 2023–2025 spring pixel F1 —
+  z-score 0.39 (threshold 1.5) vs dNDVI 0.20 (threshold 0.10); the usual dNDVI > 0.25 threshold recalls only
+  5 % of the loss (real clear-cuts drop by 0.14–0.20). Early mode: 74–86 % of alerts are real loss, median
+  1 day after OPERA DIST in 2024 (10 days once confirmed).
+- **Problems found:** most false alarms are the 2023 drought (woodland browning, no cut); a composite of
+  494 MB → domain blanking + LERC_ZSTD (219 MB); `save_detections` key bug (found by the end-to-end test);
+  case maps crashed on z-score 2022 (no baseline) → skipped.
+- **Decision:** forest mask unchanged (Sentinel-2 dry-season NDVI layer tested and rejected).
+- **Tests:** 105 passed (whole suite, run during Phase 8 work; the code of Phases 4–8 was written before the
+  real images were all downloaded).
+
+## Phase 5 — Improved change detector (CPU only)
+
+- **Built:** spatial 5 km train / val / test blocks; `multi` (NDVI + NBR + NDMI, drought / phenology correction
+  global or per block, 2-of-3 rule); random forest on 26 per-pixel features (train blocks only, balanced
+  300,000 pixels, 117 s); pretrained SSL4EO ResNet18 embeddings (torchgeo 0.8.1, inference only, cosine
+  distance); `--method multi|rf|embed` in the detector; `tools/compare_methods.py` (choices on val, report on test).
+- **Main numbers** ([results_phase5.md](results_phase5.md)), test blocks, spring 2023–2025, pixel F1:
+  diff 0.18 · zscore 0.36 · multi 0.37 · embed 0.41 · **rf 0.68** (P 0.72, R 0.64; object F1 0.65).
+  Drought correction alone raises the val F1 from 0.22 to 0.33.
+- **Decision:** `rf` (threshold 0.7) is the detector used by the cause classifier, alerts and pipeline; the
+  other thresholds are set to their validation values.
+- **Limits:** spatial generalisation only (same years); retrain yearly with the new Hansen loss.
+- **Tests:** 107 passed.
