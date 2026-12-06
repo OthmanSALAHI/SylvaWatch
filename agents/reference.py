@@ -129,13 +129,15 @@ def worldcover_forest(wc: np.ndarray, tree_class: int = 10) -> np.ndarray:
 
 
 def combine_forest(sources: dict[str, np.ndarray], use: list[str], domain: np.ndarray | None,
-                   lossyear: np.ndarray, first_year: int = 2021) -> np.ndarray:
+                   lossyear: np.ndarray, first_year: int = 2021,
+                   regrown: np.ndarray | None = None) -> np.ndarray:
     """Final forest mask (bool) = (OR of the ``use`` sources) AND domain, minus early loss.
 
     ``sources`` maps a name (e.g. ``hansen``, ``worldcover_tree``, ``worldcover_shrub``,
     ``s2_dry_ndvi``) to a bool array. ``domain`` (OSM forest + buffer) limits the mask to the
     forest estate, so orchards and hedges in the farmland are not counted as forest.
-    Pixels lost before ``first_year`` (Hansen lossyear) are always removed.
+    Pixels lost before ``first_year`` (Hansen lossyear) are removed, except where ``regrown``
+    is True (stand cut before the window but green again at its start, e.g. eucalyptus coppice).
     """
     missing = [u for u in use if u not in sources]
     if missing:
@@ -146,7 +148,16 @@ def combine_forest(sources: dict[str, np.ndarray], use: list[str], domain: np.nd
     if domain is not None:
         m &= domain
     lost_before = (lossyear >= 1) & (lossyear <= first_year - 2001)
+    if regrown is not None:
+        lost_before &= ~regrown
     return m & ~lost_before
+
+
+def dry_tree(ndvi: np.ndarray, threshold: float) -> np.ndarray:
+    """Tree test on a dry-season (July–September) NDVI composite: grass and crops are dry then,
+    trees stay green. NaN (no observation) -> False."""
+    with np.errstate(invalid="ignore"):
+        return np.nan_to_num(ndvi, nan=-1.0) >= threshold
 
 
 def loss_label(lossyear: np.ndarray, datamask: np.ndarray, year: int) -> np.ndarray:
@@ -339,7 +350,8 @@ def build_forest_mask(cfg: dict) -> Path:
     names = [n for n in srcs if n != "hansen"] + [f"osm_domain_{fm['domain_buffer_m']}m"]
     stack = np.stack([srcs[n] for n in names[:-1]] + [dom]).astype(np.uint8)
     write_grid_raster(project_path(fm["candidates_path"]), stack, grid, descriptions=names)
-    final = combine_forest(srcs, fm["sources"], dom, ly, first_year)
+    regrown = srcs.get(fm["regrown_source"]) if fm.get("regrown_source") else None
+    final = combine_forest(srcs, fm["sources"], dom, ly, first_year, regrown)
     px_ha = (cfg["grid"]["resolution"] ** 2) / 1e4
     loss_win = (ly >= first_year - 2000) & (ly <= 25)
     for n in names[:-1]:
@@ -351,6 +363,23 @@ def build_forest_mask(cfg: dict) -> Path:
              100 * (final & loss_win).sum() / max((dom & loss_win).sum(), 1), first_year)
     return write_grid_raster(project_path(fm["path"]), final.astype(np.uint8), grid,
                              descriptions=["forest"])
+
+
+def build_s2_dry_tree(cfg: dict) -> Path | None:
+    """Sentinel-2 dry-season tree layer from the dry composite of the first year (Phase 4)."""
+    from agents import detector as D
+
+    fm = _ref(cfg)["forest_mask"]
+    year = int(str(cfg["dates"]["start"])[:4])
+    ndvi = D.read_composite_index(cfg, year, "dry", "NDVI")
+    if ndvi is None:
+        log.warning("s2dry: no dry composite for %d (run python -m agents.detector --composites)", year)
+        return None
+    tree = dry_tree(ndvi, fm["s2_dry_ndvi_threshold"])
+    out = write_grid_raster(project_path(fm["s2_dry_ndvi_path"]), tree.astype(np.uint8), project_grid(cfg),
+                            descriptions=[f"dry_ndvi_ge_{fm['s2_dry_ndvi_threshold']}"])
+    log.info("s2dry: dry-season NDVI %d >= %.2f: %.0f ha", year, fm["s2_dry_ndvi_threshold"], tree.sum() / 100)
+    return out
 
 
 def build_loss_labels(cfg: dict) -> list[Path]:
@@ -486,7 +515,7 @@ def build_manual_points(cfg: dict, overwrite: bool = False) -> Path:
     return out
 
 
-STEPS = ("hansen", "worldcover", "mask", "labels", "dist", "points")
+STEPS = ("hansen", "worldcover", "s2dry", "mask", "labels", "dist", "points")
 
 
 def build_reference(steps: list[str] | None = None, config_path: str | Path | None = None,
@@ -498,6 +527,8 @@ def build_reference(steps: list[str] | None = None, config_path: str | Path | No
         download_hansen(cfg)
     if "worldcover" in steps:
         download_worldcover(cfg)
+    if "s2dry" in steps:
+        build_s2_dry_tree(cfg)
     if "mask" in steps:
         build_forest_mask(cfg)
     if "labels" in steps:

@@ -147,3 +147,13 @@ def test_reference_grid_matches_sentinel2_cogs():
         assert src.crs.to_string() == grid.crs
         assert src.transform.almost_equals(grid.transform)
         assert (src.height, src.width) == (grid.height, grid.width)
+
+
+def test_dry_tree_and_regrown_early_loss():
+    ndvi = np.array([[0.6, 0.3, np.nan, 0.5]], np.float32)
+    dry = R.dry_tree(ndvi, 0.45)
+    np.testing.assert_array_equal(dry, [[True, False, False, True]])
+    ly = np.array([[15, 15, 0, 0]], np.uint8)                     # pixels 0-1 lost in 2015
+    m = R.combine_forest({"d": dry, "s": np.array([[1, 1, 0, 0]], bool)}, ["d", "s"], None, ly, 2021,
+                         regrown=dry)
+    np.testing.assert_array_equal(m, [[True, False, False, True]])  # regrown coppice kept
