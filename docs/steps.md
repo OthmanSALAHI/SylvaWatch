@@ -264,6 +264,20 @@ problems met. Detailed results are in the other documents:
    cause, status. Checked in a browser on a demo database (click, feedback, history, no console error).
 7. **Tests** (`tests/test_phase7.py`, 8): store, transitions, feedback, confidence, priority, duplicates,
    build + rerun + merge + export + dry-run e-mail, dashboard API (filters, feedback, no path traversal).
+8. **Real run on the RF detections 2022–2025.** What the real data changed:
+   - **Confidence of RF alerts:** the strength compared the mean dNDVI with the RF threshold (0.7, a
+     probability) → almost every RF alert had strength 0. The detector now stores `mean_score` (mean RF
+     probability / z-score / distance of the polygon) and the strength uses it with a span per method
+     (`alerts.confidence.strength_span`: diff / early / rf 0.25, zscore / multi 2.0, embed 0.2).
+   - **Invalid geometries:** a GEOS `TopologyException` stopped the duplicate check on some RF polygons →
+     `make_valid` when geometries are loaded and before the overlap test.
+   - **Sizes:** PNG thumbnails took 239 MB and the dry-run e-mail 163 MB (all thumbnails inlined) → JPEG
+     thumbnails (quality 80, `--redo-thumbs`) and the e-mail lists only the 25 most recent **high**-priority
+     alerts (`alerts.email`) and counts the others → 37 MB of thumbnails, 0.7 MB e-mail.
+   - **Early alerts:** `build_early_alerts` turns the confirmed early-mode polygons into alerts first; the
+     annual detection of the same cut is merged into them by `store_detection` (keeps the first date, adds
+     the cause). Tested (`test_phase7.py`: early then annual → one alert).
+   Tests: 113 passed.
 
 ## Phase 8 — Orchestration and optional agentic layer (`orchestrator/`)
 

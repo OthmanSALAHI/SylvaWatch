@@ -51,3 +51,18 @@ The detailed steps are in [steps.md](steps.md).*
 - **Limits:** no cause labels yet (no accuracy); medium-density harvests can be called urban / unknown;
   the latest year has no regrowth test.
 - **Tests:** 110 passed.
+
+## Phase 7 — Geolocated alerts, database, dashboard
+
+- **Built:** one SQLite database (`agents/db.py`: alerts + history of every change, status transitions,
+  feedback); `agents/alerter.py`: detection confidence and level (alert ≥ 0.6 / candidate), deduplication of the
+  same event (IoU ≥ 0.3 or ≥ 50 % of the smaller polygon, within 400 days), priority with its reason, JPEG
+  before / after thumbnails, GeoJSON + CSV export, HTML e-mail in `data/alerts/outbox/` (dry run; `--send` only
+  with SMTP settings in `.env`); early alerts first, the annual detection of the same cut merged into them.
+  Dashboard (`dashboard/app.py`, standard library + Leaflet; Streamlit not installed): map, filters, details,
+  real / false alarm buttons, statistics.
+- **Changes from the real data:** RF confidence uses the mean RF probability (`mean_score`) with a span per
+  method; `make_valid` before overlap tests (GEOS error); thumbnails 239 → 37 MB (JPEG), e-mail 163 → 0.7 MB
+  (25 most recent high-priority alerts, the rest counted).
+- **Limits:** no real e-mail sent (needs an SMTP app password and the user's yes); feedback not yet used.
+- **Tests:** 113 passed (8 in `test_phase7.py`).

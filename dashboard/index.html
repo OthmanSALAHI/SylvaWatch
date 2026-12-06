@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Maamora forest-loss alerts</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.4 "Segoe UI", Arial, sans-serif; color: #1f2933; display: grid;
+         grid-template-columns: 300px 1fr 380px; grid-template-rows: 48px 1fr; height: 100vh; }
+  header { grid-column: 1 / 4; display: flex; align-items: center; gap: 16px; padding: 0 16px;
+           background: #1b4332; color: #fff; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header .sub { opacity: .8; }
+  #filters, #detail { overflow-y: auto; padding: 12px 14px; background: #f7f9fa; }
+  #filters { border-right: 1px solid #dde3e8; }
+  #detail { border-left: 1px solid #dde3e8; }
+  #map { height: 100%; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #52606d; margin: 14px 0 6px; }
+  label { display: block; margin: 3px 0; }
+  input[type=date] { width: 100%; padding: 4px; }
+  .chk { display: flex; gap: 6px; align-items: center; }
+  .sw { width: 11px; height: 11px; border-radius: 2px; display: inline-block; }
+  button { padding: 6px 10px; border: 1px solid #9aa5b1; background: #fff; border-radius: 4px; cursor: pointer; }
+  button.real { border-color: #2d6a4f; color: #2d6a4f; }
+  button.false { border-color: #b02a2a; color: #b02a2a; }
+  .kv { display: grid; grid-template-columns: 92px 1fr; gap: 4px 8px; }
+  .kv b { color: #52606d; font-weight: 600; }
+  .pill { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11px; color: #fff; }
+  .high { background: #b02a2a; } .medium { background: #d68910; } .low { background: #7b8794; }
+  .bar { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+  .bar span.lbl { width: 120px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .bar div { height: 10px; background: #40916c; border-radius: 2px; }
+  #count { font-weight: 600; }
+  img.thumb { width: 100%; border: 1px solid #dde3e8; margin-top: 8px; }
+  .muted { color: #7b8794; }
+  .reason { background: #fff; border: 1px solid #dde3e8; border-radius: 4px; padding: 6px 8px; margin: 6px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Maamora forest-loss alerts</h1>
+  <span class="sub">Sentinel-2 · explainable detection, cause and priority</span>
+  <span style="margin-left:auto"><span id="count">0</span> alerts shown</span>
+</header>
+
+<section id="filters">
+  <h2>Date of first detection</h2>
+  <label>From <input type="date" id="start"></label>
+  <label>To <input type="date" id="end"></label>
+  <h2>Cause</h2><div id="f-cause"></div>
+  <h2>Priority</h2><div id="f-priority"></div>
+  <h2>Status</h2><div id="f-status"></div>
+  <h2>Level</h2><div id="f-level"></div>
+  <p><button onclick="load()">Apply filters</button></p>
+  <h2>Alerts per month</h2><div id="s-month" class="muted">—</div>
+  <h2>Area per cause (ha)</h2><div id="s-cause" class="muted">—</div>
+  <h2>Status</h2><div id="s-status" class="muted">—</div>
+</section>
+
+<div id="map"></div>
+
+<section id="detail"><p class="muted">Click an alert on the map to see what was detected, where, when, its likely
+cause and why, and to give feedback.</p></section>
+
+<script>
+const COLORS = __CAUSE_COLORS__;
+const FILTERS = {
+  cause: Object.keys(COLORS),
+  priority: ["high", "medium", "low"],
+  status: ["new", "confirmed", "sent", "false_alarm", "resolved"],
+  level: ["alert", "candidate"],
+};
+for (const [k, vals] of Object.entries(FILTERS)) {
+  document.getElementById("f-" + k).innerHTML = vals.map(v =>
+    `<label class="chk"><input type="checkbox" data-f="${k}" value="${v}" checked>` +
+    (k === "cause" ? `<span class="sw" style="background:${COLORS[v]}"></span>` : "") + `${v}</label>`).join("");
+}
+const map = L.map("map").setView([34.15, -6.4], 10);
+const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  { maxZoom: 18, attribution: "&copy; OpenStreetMap contributors" }).addTo(map);
+const layers = { "OpenStreetMap": osm };
+const overlays = {};
+let alertLayer = L.layerGroup().addTo(map);
+overlays["Alerts"] = alertLayer;
+const ctl = L.control.layers(layers, overlays).addTo(map);
+fetch("/api/overlay").then(r => r.json()).then(o => {
+  if (o.url) { const s2 = L.imageOverlay(o.url, o.bounds, { opacity: 0.9 }); ctl.addOverlay(s2, o.label); }
+});
+const W = { high: 4, medium: 2.5, low: 1.2 };
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function params() {
+  const p = new URLSearchParams();
+  for (const k of Object.keys(FILTERS)) {
+    const on = [...document.querySelectorAll(`input[data-f=${k}]:checked`)].map(i => i.value);
+    if (on.length < FILTERS[k].length) p.set(k, on.join(",") || "none");
+  }
+  for (const k of ["start", "end"]) { const v = document.getElementById(k).value; if (v) p.set(k, v); }
+  return p.toString();
+}
+
+function load() {
+  fetch("/api/alerts?" + params()).then(r => r.json()).then(fc => {
+    alertLayer.clearLayers();
+    document.getElementById("count").textContent = fc.features.length;
+    const g = L.geoJSON(fc, {
+      style: f => ({ color: COLORS[f.properties.cause] || "#555", weight: W[f.properties.priority] || 1,
+                     fillOpacity: 0.35, dashArray: f.properties.level === "candidate" ? "4 4" : null }),
+      onEachFeature: (f, lyr) => {
+        lyr.bindTooltip(`${esc(f.properties.alert_id)} · ${esc(f.properties.cause)} · ${esc(f.properties.priority)}`);
+        lyr.on("click", () => show(f.properties));
+      },
+    });
+    g.addTo(alertLayer);
+    // centroid markers so small polygons stay visible at low zoom, sized by priority
+    fc.features.forEach(f => {
+      const p = f.properties;
+      L.circleMarker([p.lat, p.lon], { radius: { high: 7, medium: 5, low: 3.5 }[p.priority] || 3,
+        color: "#fff", weight: 1, fillColor: COLORS[p.cause] || "#555", fillOpacity: 0.95 })
+        .on("click", () => show(p)).addTo(alertLayer);
+    });
+  });
+  stats();
+}
+
+function bars(el, rows, key, val, color) {
+  const max = Math.max(1, ...rows.map(r => r[val] || 0));
+  document.getElementById(el).innerHTML = rows.length ? rows.map(r =>
+    `<div class="bar"><span class="lbl">${esc(r[key])}</span><div style="width:${140 * (r[val] || 0) / max}px;` +
+    `background:${color ? (COLORS[r[key]] || "#40916c") : "#40916c"}"></div><span>${r[val]}</span></div>`).join("") : "—";
+}
+
+function stats() {
+  fetch("/api/stats").then(r => r.json()).then(s => {
+    bars("s-month", s.by_month, "month", "n", false);
+    bars("s-cause", s.by_cause, "cause", "area_ha", true);
+    bars("s-status", s.by_status, "status", "n", false);
+  });
+}
+
+function show(p) {
+  const thumb = p.thumb ? `<img class="thumb" src="/thumbs/${esc(p.thumb.split("/").pop())}" alt="before / after">` :
+    `<p class="muted">No thumbnail.</p>`;
+  document.getElementById("detail").innerHTML = `
+    <h2>${esc(p.alert_id)} <span class="pill ${esc(p.priority)}">${esc(p.priority)}</span>
+        <span class="pill" style="background:${COLORS[p.cause] || "#555"}">${esc(p.cause)}</span></h2>
+    <div class="kv">
+      <b>What</b><span>Forest loss of ${(+p.area_ha).toFixed(1)} ha (${esc(p.level)}), detection confidence
+        ${(+p.detection_confidence).toFixed(2)}</span>
+      <b>Where</b><span>${(+p.lat).toFixed(5)} N, ${Math.abs(+p.lon).toFixed(5)} W<br>${esc(p.province)}
+        ${p.region ? "· " + esc(p.region) : ""}<br>
+        <a target="_blank" href="https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=15/${p.lat}/${p.lon}">open in OSM</a></span>
+      <b>When</b><span>between ${esc(p.event_start)} and ${esc(p.first_detected_date)} (first detection);
+        confirmed ${esc(p.confirmed_date || "—")}</span>
+      <b>Status</b><span>${esc(p.status)}${p.user_feedback ? " · feedback: " + esc(p.user_feedback) : ""}</span>
+      <b>Detections</b><span class="muted">${esc(p.detection_ids)}</span>
+    </div>
+    <div class="reason"><b>Why detected:</b> ${esc(p.detection_reason)}</div>
+    <div class="reason"><b>Likely cause (${(+p.cause_confidence).toFixed(2)}):</b> ${esc(p.cause_reason)}</div>
+    <div class="reason"><b>Priority:</b> ${esc(p.priority_reason)}</div>
+    ${p.summary_fr ? `<div class="reason"><b>Résumé :</b> ${esc(p.summary_fr)}</div>` : ""}
+    ${thumb}
+    <h2>Feedback</h2>
+    <input id="note" placeholder="optional note" style="width:100%;padding:4px;margin-bottom:6px">
+    <button class="real" onclick="fb('${esc(p.alert_id)}','real')">✔ Real alert</button>
+    <button class="false" onclick="fb('${esc(p.alert_id)}','false_alarm')">✘ False alarm</button>
+    <span id="fbmsg" class="muted"></span>
+    <h2>History</h2><div id="hist" class="muted">…</div>`;
+  fetch("/api/history?id=" + encodeURIComponent(p.alert_id)).then(r => r.json()).then(h => {
+    document.getElementById("hist").innerHTML = h.map(e =>
+      `${esc(e.at.slice(0, 16).replace("T", " "))} · ${esc(e.event)} ${e.new_status && e.new_status !== e.old_status ? "→ " + esc(e.new_status) : ""} ${esc(e.note)}`).join("<br>");
+  });
+}
+
+function fb(id, verdict) {
+  fetch("/api/feedback", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ alert_id: id, verdict, note: document.getElementById("note").value }) })
+    .then(r => r.json()).then(a => {
+      if (a.error) { document.getElementById("fbmsg").textContent = a.error; return; }
+      document.getElementById("fbmsg").textContent = "saved (" + a.status + ")";
+      load(); show(a);
+    });
+}
+load();
+</script>
+</body>
+</html>

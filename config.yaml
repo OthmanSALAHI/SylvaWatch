@@ -226,6 +226,9 @@ alerts:                                       # Phase 7: Alerteur-Géolocalisé 
   dir: data/alerts
   db: data/alerts/alerts.sqlite               # single-file database (agents/db.py; PostGIS could replace it)
   send_min_confidence: 0.6                    # below -> "candidate" (dashboard only, not e-mailed)
+  email:                                      # what one e-mail lists (the rest stays on the dashboard)
+    priorities: [high]
+    max_alerts: 25                            # most recent first
   confidence:
     strength_span:                            # mean detector score this far above the threshold -> full strength
       {diff: 0.25, early: 0.25, zscore: 2.0, multi: 2.0, rf: 0.25, embed: 0.2}
