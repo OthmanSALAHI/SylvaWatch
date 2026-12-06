@@ -82,3 +82,17 @@ The detailed steps are in [steps.md](steps.md).*
 - **Limits:** no scheduled task (needs your OK); the supervisor was tested with a scripted client only (no Groq
   key in `.env`).
 - **Tests:** 113 passed (8 in `test_phase8.py`).
+
+## Phase 9 — Evaluation of the delay and final documents
+
+- **Built:** image-by-image replay of 2024 and 2025 (`tools/replay.py`) against Hansen (annual) and OPERA DIST
+  (dates); figures `replay_delays.png`, `architecture.png`, `dashboard.jpg`; `docs/final_results.md`,
+  `docs/final_report.md` → `.docx` / `.pdf` (`tools/export_report.py`), `docs/demo_script.md`,
+  `docs/slides_outline.md`; README results; `environment.yml` cleaned (5 unused packages removed).
+- **Main numbers:** a cut is flagged on the **first clear image** after it (median 0 d; 79 % / 93 % of the found
+  patches), confirmed 35 d later, **70 d (2024) and 35 d (2025) before the annual composite method**, ≥ 6 months
+  before an annual map, 14 d before OPERA DIST in 2025 (40 d after in 2024). Early mode finds 38 / 100 (2024)
+  and 43 / 79 (2025) loss patches; with the annual RF, 85 % / 94 % of the patches cut before the last image.
+- **Changes:** early threshold 0.25 → 0.15 and confirmation 30 → 45 days, chosen on the replay; pipeline re-run.
+- **Limits:** one image a month and none after September; early-only alerts have no cause; no cause labels.
+- **Tests:** 113 passed. Tag `v1.0`.

@@ -15,12 +15,9 @@ dependencies:
   - geopandas
   - shapely
   - pyproj
-  - xarray
-  - rioxarray
-  # STAC search and HTTP / S3 access
+  # STAC search and HTTP access (S3 objects are read through GDAL /vsis3/)
   - pystac-client
   - requests
-  - boto3
   # Utilities
   - numpy
   - pandas
@@ -28,10 +25,8 @@ dependencies:
   - scikit-learn     # random forest (Phase 5b)
   - pyyaml
   - python-dotenv
-  - tqdm
   # Visualisation and notebooks
   - matplotlib-base
-  - folium
   - ipykernel        # kernel for Jupyter / VS Code
   - ipywidgets       # manual labelling tool (Phase 3)
   - nbclient         # run notebooks from the command line

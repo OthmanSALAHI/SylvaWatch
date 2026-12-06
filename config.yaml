@@ -88,8 +88,8 @@ detection:                                    # Phase 4 (agents/detector.py)
   opening_radius_px: 1                        # morphological opening (3x3)
   early:
     window: all                               # each image vs the baseline of its own window (spring or dry); or one window name
-    threshold: 0.25                           # NDVI drop vs baseline mean
-    confirm_days: 30                          # confirmed if flagged again within this many days
+    threshold: 0.15                           # NDVI drop vs baseline mean (Phase 9 replay: 0.25 found only 16-20 % of the loss patches)
+    confirm_days: 45                          # confirmed if flagged again within this many days (45: the archive has ~1 image a month)
     min_baseline_years: 1
 
 evaluation:                                   # Phase 4 (agents/evaluate.py)

@@ -314,3 +314,25 @@ problems met. Detailed results are in the other documents:
    Result: 26 steps, 0 failed, 46 min (early 849 s, detect 597 s, classify 665 s, alerts 647 s); 2,924 alerts;
    **second run 2.6 s, all 25 steps skipped**. Dashboard checked on this database in the browser.
    Tests: 113 passed (8 in `test_phase8.py`).
+
+## Phase 9 — Evaluation of the delay, final documents (`tools/replay.py`, `docs/`)
+
+1. **Replay** (`python tools/replay.py --year 2024 --until 2025-09-30 --split test`): the images of the year are
+   given one by one in date order; for each Hansen loss patch ≥ 0.5 ha in the test blocks: first clear image
+   after the cut, first early flag, confirmation, date the annual method (RF, `cause.detector_method`) sees it,
+   OPERA DIST first date. Output `data/detections/eval/replay_{objects,summary}_{year}_{split}_t{thr}_c{days}`.
+2. **Early threshold:** 0.25 (Phase 4 value) found only 16–20 % of the patches → 0.10 finds 73–80 % but one hazy
+   image opens ~1,400 candidates → **0.15** (38–54 %, alerts on real loss 60–66 %).
+3. **Confirmation window:** 30 days confirmed few flags with ~1 image a month → **45 days** (confirmed patches
+   14 → 27 of 38 in 2024, 4 → 33 of 43 in 2025). Pipeline re-run with both values.
+4. **Delay result:** flagged on the first clear image after the cut (median 0 d), confirmed 35 d later, 70 d
+   (2024) / 35 d (2025) before the annual composite method, ≥ 6 months before an annual map; vs OPERA DIST
+   +40 d (2024), −14 d (2025). Figure `tools/plot_replay.py` → `docs/figures/replay_delays.png`.
+5. **Documents:** `docs/final_results.md` (tables, delay, threshold trade-off, error analysis, operational run),
+   `docs/final_report.md` → `.docx` / `.pdf` with `tools/export_report.py` (python-docx installed with the
+   user's OK; MiKTeX for the PDF; every page checked), architecture figure `tools/make_arch_fig.py`,
+   `docs/demo_script.md` (7 min), `docs/slides_outline.md` (11 slides), README (quick start, results).
+   Export bugs found by looking at the PDF: list items with a continuation line were printed twice; title-page
+   lines repeated; `--` printed as one dash in code.
+6. **Clean-up:** unused packages removed from `environment.yml` (xarray, rioxarray, folium, boto3, tqdm: never
+   imported); no unused function left. Tests: 113 passed. Tag `v1.0`.
