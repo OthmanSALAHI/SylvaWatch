@@ -12,10 +12,14 @@ data/*
 !data/labels/
 data/labels/*
 !data/labels/manual_points.geojson
+!data/labels/cause_labels.csv
 
 # Models and large outputs
 models/*
 !models/.gitkeep
+# small, readable model reports are kept
+!models/*_importance.csv
+!models/*_meta.json
 
 # Python / Jupyter
 __pycache__/

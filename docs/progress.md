@@ -35,3 +35,19 @@ The detailed steps are in [steps.md](steps.md).*
   other thresholds are set to their validation values.
 - **Limits:** spatial generalisation only (same years); retrain yearly with the new Hansen loss.
 - **Tests:** 107 passed.
+
+## Phase 6 — Likely cause of each detection
+
+- **Built:** context layers (geoBoundaries, OSM roads / buildings / farmland, EFFIS burnt areas, approximate
+  plantation ring); 25 features per polygon (spectral change, after / next-year state, seasonality, canopy
+  density before, shape, land use, distances, fire, admin); explainable weighted rules → `cause`,
+  `cause_confidence`, `cause_reason` written to `detections.gpkg`; `CauseLabelTool`; optional RF (≥ 80 labels);
+  `tools/phase6_report.py` (tables, EFFIS check, map, examples).
+- **Main numbers** ([results_phase6.md](results_phase6.md)), RF detections 2022–2025 with a new drop:
+  2,016 polygons, 13,408 ha — degradation / other 52 % of the area, harvest 19 % (2023 = harvest year),
+  unknown 19 %, urban 5 %, fire 5 %, agriculture 0.5 %. EFFIS: 7 of 11 forest fires detected, all 7 called fire.
+- **Changes from the real data:** new-drop gate (the RF also flags land already bare in N−1), regrowth as
+  harvest evidence, EFFIS overlap for fires; two feature bugs fixed.
+- **Limits:** no cause labels yet (no accuracy); medium-density harvests can be called urban / unknown;
+  the latest year has no regrowth test.
+- **Tests:** 110 passed.

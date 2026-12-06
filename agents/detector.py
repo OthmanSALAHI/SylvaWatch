@@ -299,6 +299,23 @@ def grid_from_raster(path: Path) -> Grid:
         return Grid(crs=s.crs.to_string(), transform=s.transform, width=s.width, height=s.height)
 
 
+def is_new_drop(gdf, cfg: dict) -> np.ndarray:
+    """True for polygons with a real drop since year N-1 (mean dNDVI or dNBR >= ``new_drop_min``).
+
+    The random forest (trained on Hansen loss of N-1 or N) also flags land that was already bare in the N-1
+    composite; those polygons are not new events: they keep their row but get no cause and no alert.
+    Missing statistics count as a drop.
+    """
+    g = cfg["detection"].get("new_drop_min")
+    if g is None or not len(gdf):
+        return np.ones(len(gdf), bool)
+    cols = [c for c in ("mean_dNDVI", "mean_dNBR") if c in gdf]
+    if not cols:
+        return np.ones(len(gdf), bool)
+    v = np.column_stack([gdf[c].astype(float).to_numpy() for c in cols])
+    return np.isnan(v).all(1) | (np.nan_to_num(v, nan=-np.inf) >= g).any(1)
+
+
 def forest_mask(cfg: dict) -> np.ndarray:
     import rasterio
 
@@ -485,13 +502,14 @@ def detect(year: int, method: str = "diff", window: str | None = None, threshold
                      [f"{method}_score_x{int(scale)}"])
     flags = flags_from_score(score, thr, forest, cfg)
     stats = {k: v for k, v in extra.items() if k in ("dNDVI", "dNBR", "z")}
+    stats["score"] = score                     # mean detector score per polygon (alert confidence)
     gdf = polygonize(flags, grid.transform, grid.crs, stats, cfg["grid"]["resolution"])
     gdf.insert(0, "id", [f"{method[0].upper()}{window[0].upper()}{year}-{i + 1:05d}" for i in range(len(gdf))])
     gdf["year"], gdf["method"], gdf["window"] = year, method, window
     gdf["threshold"] = float(thr)
     gdf["status"] = "candidate"
     gdf = gdf.drop(columns=["comp"], errors="ignore")
-    for c in ("mean_dNDVI", "mean_dNBR", "mean_z", "area_ha"):
+    for c in ("mean_dNDVI", "mean_dNBR", "mean_z", "mean_score", "area_ha"):
         if c in gdf:
             gdf[c] = gdf[c].astype(float).round(4)
     if save:

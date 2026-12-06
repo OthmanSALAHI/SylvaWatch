@@ -248,3 +248,168 @@ class LabelTool:
         b_season.observe(change_season, names="value")
         display(w.VBox([b_season, out, lab, cause, comment, w.HBox([b_prev, b_save, b_next]), status]))
         render()
+
+
+# --------------------------------------------------------------------------
+# Cause labelling of detected polygons (Phase 6)
+# --------------------------------------------------------------------------
+CAUSE_CLASSES = ("plantation_harvest", "fire", "agriculture", "urban_infrastructure", "degradation_other",
+                 "not_loss", "unsure")
+CAUSE_COLUMNS = ["id", "cause_label", "comment", "labelled_at"]
+
+
+def sample_for_causes(det, n: int = 100, by: str = "cause", seed: int = 0) -> list[str]:
+    """Polygon ids to label: balanced over the predicted causes (so rare causes are seen), random order.
+
+    The predicted cause is only used to draw the sample; it is hidden in the tool (blind labelling).
+    """
+    rng = np.random.default_rng(seed)
+    if by not in det.columns or det[by].isna().all():
+        ids = list(det["id"])
+        rng.shuffle(ids)
+        return ids[:n]
+    groups = {k: list(g["id"]) for k, g in det.groupby(det[by].fillna("unknown"))}
+    for g in groups.values():
+        rng.shuffle(g)
+    out: list[str] = []
+    while len(out) < n and any(groups.values()):
+        for k in sorted(groups):                       # round robin over the classes
+            if groups[k] and len(out) < n:
+                out.append(groups[k].pop())
+    rng.shuffle(out)
+    return out
+
+
+def save_cause_label(path: Path, det_id: str, label: str, comment: str = "") -> "pd.DataFrame":  # noqa: F821
+    """Insert or replace the label of one polygon in ``cause_labels.csv`` (atomic write)."""
+    import datetime as dt
+
+    import pandas as pd
+
+    if label not in CAUSE_CLASSES:
+        raise ValueError(f"cause label must be one of {CAUSE_CLASSES}")
+    path = Path(path)
+    df = pd.read_csv(path, dtype=str).fillna("") if path.exists() else pd.DataFrame(columns=CAUSE_COLUMNS)
+    df = df[df["id"] != det_id]
+    row = {"id": det_id, "cause_label": label, "comment": comment,
+           "labelled_at": dt.datetime.now().isoformat(timespec="seconds")}
+    df = pd.concat([df, pd.DataFrame([row])], ignore_index=True)[CAUSE_COLUMNS]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp.csv")
+    df.to_csv(tmp, index=False)
+    tmp.replace(path)
+    return df
+
+
+class CauseLabelTool:
+    """ipywidgets UI to label the cause of detected polygons (writes ``cause.labels`` CSV).
+
+    For each polygon: RGB of the same season in N-1 and N, and the dry season of N+1 when it
+    exists (regrowth, crops or buildings appear after the clearing), polygon outline in yellow,
+    plus a few context facts (area, plantation share, distance to roads / built-up, EFFIS fire).
+    The predicted cause is hidden.
+
+        from agents.labeling import CauseLabelTool
+        CauseLabelTool(year=2024).show()
+    """
+
+    def __init__(self, year: int | None = None, n: int = 100, chip_px: int = 96, cfg: dict | None = None,
+                 layer: str = "detections"):
+        import geopandas as gpd
+        import pandas as pd
+
+        self.cfg = cfg or load_config()
+        rc = self.cfg["cause"]
+        det = gpd.read_file(project_path(self.cfg["detection"]["gpkg"]), layer=layer)
+        det = det[det["method"] == rc["detector_method"]]
+        if year is not None:
+            det = det[det["year"] == year]
+        self.det = det.to_crs(self.cfg["grid"]["crs"]).set_index("id", drop=False)
+        fp = project_path(rc["features"])
+        self.feats = pd.read_csv(fp).set_index("id") if fp.exists() else None
+        self.path = project_path(rc["labels"])
+        self.ids = sample_for_causes(self.det, n)
+        self.chip_px = chip_px
+        self.reader = ChipReader(self.cfg)
+        self.i = 0
+
+    def done(self) -> dict:
+        import pandas as pd
+
+        if not self.path.exists():
+            return {}
+        df = pd.read_csv(self.path, dtype=str).fillna("")
+        return dict(zip(df["id"], df["cause_label"]))
+
+    def facts(self, det_id: str) -> str:
+        r = self.det.loc[det_id]
+        s = f"{r['area_ha']:.1f} ha, year {int(r['year'])}"
+        if self.feats is not None and det_id in self.feats.index:
+            f = self.feats.loc[det_id]
+            s += (f" | plantation {f.get('plantation_frac', np.nan):.0%} | road {f.get('dist_road_m', np.nan):.0f} m"
+                  f" | built {f.get('dist_built_m', np.nan):.0f} m | crop {f.get('dist_crop_m', np.nan):.0f} m"
+                  f" | EFFIS fire: {'yes' if f.get('burnt_effis', 0) else 'no'}")
+        return s
+
+    def figure(self, det_id: str):
+        import matplotlib.pyplot as plt
+
+        r = self.det.loc[det_id]
+        c = r.geometry.centroid
+        year, season = int(r["year"]), r["window"] if "window" in r else self.cfg["composites"]["default_window"]
+        panels = [(year - 1, season), (year, season), (year + 1, "dry")]
+        fig, axes = plt.subplots(1, 3, figsize=(13, 4.6), constrained_layout=True)
+        half = self.chip_px * 10 / 2
+        for ax, (yr, ss) in zip(axes, panels):
+            rgb, src = (None, "no window") if ss not in self.reader.windows else \
+                self.reader.chip(c.x, c.y, yr, ss, self.chip_px)
+            if rgb is None:
+                ax.text(0.5, 0.5, src, ha="center", va="center", transform=ax.transAxes)
+            else:
+                ax.imshow(stretch_rgb(rgb), extent=(c.x - half, c.x + half, c.y - half, c.y + half))
+                geoms = getattr(r.geometry, "geoms", [r.geometry])
+                for g in geoms:
+                    ax.plot(*g.exterior.xy, color="yellow", lw=1.2)
+            ax.set_title(f"{ss} {yr}  ({src})")
+            ax.set_xticks([]), ax.set_yticks([])
+        fig.suptitle(f"{self.i + 1}/{len(self.ids)}  {det_id} | {self.facts(det_id)}", fontsize=10)
+        return fig
+
+    def show(self):
+        import ipywidgets as w
+        import matplotlib.pyplot as plt
+        from IPython.display import display
+
+        out, status = w.Output(), w.HTML()
+        lab = w.ToggleButtons(options=list(CAUSE_CLASSES), value=None, description="Cause")
+        comment = w.Text(placeholder="comment (optional)", description="Comment", layout=w.Layout(width="60%"))
+        b_prev, b_next = w.Button(description="< Previous"), w.Button(description="Next >")
+        b_save = w.Button(description="Save & next", button_style="success")
+
+        def render():
+            det_id = self.ids[self.i]
+            done = self.done()
+            lab.value = done.get(det_id) or None
+            n_ok = sum(1 for k in self.ids if k in done)
+            status.value = f"<b>{n_ok}/{len(self.ids)}</b> labelled — saved to <code>{self.path.name}</code>"
+            with out:
+                out.clear_output(wait=True)
+                plt.show(self.figure(det_id))
+
+        def go(d):
+            self.i = (self.i + d) % len(self.ids)
+            render()
+
+        def save_next(_):
+            if lab.value is None:
+                status.value = "<span style='color:red'>choose a cause first</span>"
+                return
+            save_cause_label(self.path, self.ids[self.i], lab.value, comment.value)
+            comment.value = ""
+            go(+1)
+
+        b_prev.on_click(lambda _: go(-1))
+        b_next.on_click(lambda _: go(+1))
+        b_save.on_click(save_next)
+        display(w.VBox([out, lab, comment, w.HBox([b_prev, b_save, b_next]), status]))
+        render()

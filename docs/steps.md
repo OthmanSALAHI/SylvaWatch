@@ -221,6 +221,25 @@ problems met. Detailed results are in the other documents:
    than 80 labels.
 7. **Tests** (`tests/test_phase6.py`, 15): shape metrics, zonal statistics, distances, plantation mask,
    each cause on a typical polygon, unknown when evidence is weak, missing features, balanced label sample.
+8. **Real run on the RF detections 2022–2025** (`python -m agents.detector --year N --method rf`, then
+   `python -m agents.classifier --year N --detector rf --rebuild-features`, then `python tools/phase6_report.py`).
+   What the real data changed:
+   - **New-drop gate** (`detection.new_drop_min: 0.05`, `detector.is_new_drop`): 25–73 % of the RF polygons had
+     no NDVI drop; they cover Hansen loss of N−1 (41–43 %) far more than of N (7–9 %) = land already bare in the
+     previous spring. Only polygons whose mean dNDVI or dNBR ≥ 0.05 get a cause or an alert. Test blocks:
+     season precision 0.71 → 0.77, recall 0.63 → 0.50; year-N F1 0.34 → 0.41. `mean_score` added to the polygons.
+   - **Harvest**: dense canopy (dry NDVI > 0.5) alone found almost no harvest (median dry NDVI of the polygons
+     0.33) → regrowth > 0.25 in N+1 (eucalyptus coppice) is a second required criterion; degradation gets
+     "persistent" (no regrowth). 2023 harvests: 22 → 204.
+   - **Fire**: 2 polygons inside EFFIS burnt areas were called degradation (understorey fires, dNBR 0.20–0.23)
+     → new `effis_overlap` feature; inside a burnt area the drop is not "other" loss. A weight-6 criterion was
+     tried first and rejected (lowered every polygon near a fire). Result: 7/7 detected EFFIS fires called fire.
+   - **Bugs found**: `build_features` returned the features of all methods of the year; a rebuild kept the old
+     rows of gated-out polygons (fixed: the whole year / window / method block is replaced; stale causes are
+     cleared in `write_back`).
+   Result (2,016 polygons, 13,408 ha): degradation 52 % of the area, harvest 19 %, unknown 19 %, urban 5 %,
+   fire 5 %, agriculture 0.5 %. Map and 2 examples per cause in `docs/results_phase6.md` (2 of the 12 examples
+   are clear errors, both medium-density harvests). No labels yet → no confusion matrix.
 
 ## Phase 7 — Alerteur-Géolocalisé (`agents/alerter.py`, `agents/db.py`, `dashboard/`)
 
