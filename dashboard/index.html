@@ -374,6 +374,9 @@ const fmtDate = d => d ? `${+d.slice(8, 10)} ${MON[+d.slice(5, 7) - 1]} ${d.slic
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const shortProv = s => String(s || "—").replace(/[؀-ۿ].*$/, "").replace(/^(Province de|Prefecture of)\s+/i, "").trim() || "—";
 
+const dayNum = d => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10) || 1) / 864e5;
+const isoDay = n => new Date(n * 864e5).toISOString().slice(0, 10);
+let MSTART = [];
 let ALL = [], MONTHS = [], PROVS = [], SHOWN = [], ALIM = [0.01, 1000];
 let S = null;
 function defaults() {
@@ -449,7 +452,7 @@ function renderMap() {
 function fails(f) {
   const out = [], p = f.p;
   if (S.q && !f.search.includes(S.q)) out.push("q");
-  if (S.t0 !== null && (f.m < S.t0 || f.m > S.t1)) out.push("time");
+  if (S.t0 !== null && (f.day < S.t0 || f.day > S.t1)) out.push("time");
   if (!S.cause.has(p.cause)) out.push("cause");
   if (!S.priority.has(p.priority)) out.push("priority");
   if (!S.status.has(p.status)) out.push("status");
@@ -598,7 +601,7 @@ const PRESETS = [
   ["🔥", "Fires", s => s.cause = new Set(["fire"])],
   ["⚡", "Caught early", s => s.origin = new Set(["early", "both"])],
   ["🌲", "Large ≥ 10 ha", s => s.a0 = 10],
-  ["📅", "Last 12 months", s => { s.t1 = MONTHS.length - 1; s.t0 = Math.max(0, s.t1 - 11); }],
+  ["📅", "Last 12 months", s => { [s.t0, s.t1] = monthRange(Math.max(0, MONTHS.length - 12), MONTHS.length - 1); }],
   ["🧐", "To review", s => { s.feedback = new Set(["none"]); s.level = new Set(["alert"]); s.priority = new Set(["high", "medium"]); }],
 ];
 $("#presets").innerHTML = PRESETS.map((p, i) => `<button class="preset" data-preset="${i}">${p[0]} ${esc(p[1])}</button>`).join("");
@@ -616,7 +619,7 @@ function setTag(d, vals, all, lab) { return vals.size < all.length ? [d, [...val
 function renderTags() {
   const t = [];
   if (S.q) t.push(["q", `“${S.q}”`]);
-  if (S.t0 !== null) t.push(["time", S.t0 === S.t1 ? fmtMonth(MONTHS[S.t0]) : `${fmtMonth(MONTHS[S.t0])} – ${fmtMonth(MONTHS[S.t1])}`]);
+  if (S.t0 !== null) t.push(["time", rangeLabel()]);
   t.push(setTag("cause", S.cause, CAUSES, v => CLABEL[v]), setTag("priority", S.priority, PRIOS, v => v),
          setTag("origin", S.origin, ORIGINS, v => OLABEL[v]), setTag("level", S.level, LEVELS, v => v),
          setTag("province", S.province, PROVS, v => v), setTag("status", S.status, STATUSES, v => SLABEL[v]),
@@ -632,27 +635,42 @@ function renderTags() {
 
 /* ---------------- timeline ---------------- */
 const TL = { pad: 8, base: 70, top: 6, bw: 1, stacks: [], drag: null };
+/* time filter in days (S.t0..S.t1 inclusive, day numbers); bars stay one per month */
+const monthOf = d => { let i = 0; while (i < MONTHS.length - 1 && MSTART[i + 1] <= d) i++; return i; };
+const dayX = d => { const i = clamp(monthOf(d), 0, MONTHS.length - 1); return TL.pad + (i + clamp((d - MSTART[i]) / (MSTART[i + 1] - MSTART[i]), 0, 1)) * TL.bw; };
+const monthRange = (i0, i1) => [MSTART[i0], MSTART[i1 + 1] - 1];
+function rangeLabel() {
+  const i0 = monthOf(S.t0), i1 = monthOf(S.t1);
+  if (S.t0 === MSTART[i0] && S.t1 === MSTART[i1 + 1] - 1)                 // whole months
+    return i0 === i1 ? fmtMonth(MONTHS[i0]) : `${fmtMonth(MONTHS[i0])} – ${fmtMonth(MONTHS[i1])}`;
+  return `${fmtDate(isoDay(S.t0))} – ${fmtDate(isoDay(S.t1))}`;
+}
 function renderTimeline() {
   const svg = $("#tl"), W = svg.clientWidth || 600, n = MONTHS.length, { pad, base, top } = TL;
   const bw = (W - 2 * pad) / n; TL.bw = bw;
-  const st = MONTHS.map(() => Object.fromEntries(CAUSES.map(c => [c, 0])));
-  for (const f of FACET.time) st[f.m][f.p.cause]++;
+  const zero = () => Object.fromEntries(CAUSES.map(c => [c, 0]));
+  const sin = MONTHS.map(zero), sout = MONTHS.map(zero), st = MONTHS.map(zero);
+  for (const f of FACET.time) {
+    const inside = S.t0 === null || (f.day >= S.t0 && f.day <= S.t1);
+    (inside ? sin : sout)[f.m][f.p.cause]++; st[f.m][f.p.cause]++;
+  }
   TL.stacks = st;
   const tot = st.map(s => CAUSES.reduce((a, c) => a + s[c], 0)), max = Math.max(1, ...tot);
   let h = `<line x1="${pad}" x2="${W - pad}" y1="${base + .5}" y2="${base + .5}" stroke="rgba(148,163,184,.25)"/>`;
   if (S.t0 !== null) {
-    const x0 = pad + S.t0 * bw, x1 = pad + (S.t1 + 1) * bw;
+    const x0 = dayX(S.t0), x1 = Math.max(dayX(S.t1 + 1), x0 + 2);
     h += `<rect class="sel" x="${x0}" y="1" width="${x1 - x0}" height="${base - 1}" rx="5"/>
           <rect class="hnd" x="${x0 - 2}" y="${base / 2 - 9}" width="4" height="18" rx="2"/><rect class="hnd" x="${x1 - 2}" y="${base / 2 - 9}" width="4" height="18" rx="2"/>`;
   }
-  st.forEach((s, i) => {
-    let y = base; const inS = S.t0 === null || (i >= S.t0 && i <= S.t1), x = pad + i * bw + 1, w = Math.max(1, bw - 2);
-    for (const c of CAUSES) {
-      if (!s[c]) continue;
-      const hh = s[c] / max * (base - top);
-      h += `<rect x="${x.toFixed(1)}" y="${(y - hh).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(hh - 1, .8).toFixed(1)}" fill="${COLORS[c]}" opacity="${inS ? 1 : .2}"/>`;
-      y -= hh;
-    }
+  MONTHS.forEach((_, i) => {
+    let y = base; const x = pad + i * bw + 1, w = Math.max(1, bw - 2);
+    for (const [part, op] of [[sin[i], 1], [sout[i], .2]])                   // alerts in the range first, the rest dimmed above
+      for (const c of CAUSES) {
+        if (!part[c]) continue;
+        const hh = part[c] / max * (base - top);
+        h += `<rect x="${x.toFixed(1)}" y="${(y - hh).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(hh - 1, .8).toFixed(1)}" fill="${COLORS[c]}" opacity="${op}"/>`;
+        y -= hh;
+      }
   });
   MONTHS.forEach((m, i) => {
     if (i === 0 || m.endsWith("-01")) {
@@ -663,10 +681,10 @@ function renderTimeline() {
   h += `<text x="${W - pad}" y="${top + 8}" text-anchor="end">${fmt(max)} / month max</text>`;
   svg.innerHTML = h;
   $("#rng").textContent = S.t0 === null ? `All months · ${fmtMonth(MONTHS[0])} – ${fmtMonth(MONTHS[n - 1])}`
-    : (S.t0 === S.t1 ? fmtMonth(MONTHS[S.t0]) : `${fmtMonth(MONTHS[S.t0])} – ${fmtMonth(MONTHS[S.t1])}`) + ` · ${fmt(SHOWN.length)} alerts`;
+    : `${rangeLabel()} · ${fmt(SHOWN.length)} alerts`;
   document.querySelectorAll("[data-span]").forEach(b => {
-    const k = +b.dataset.span, n1 = MONTHS.length - 1;
-    b.classList.toggle("sel", k === 0 ? S.t0 === null : S.t0 === Math.max(0, n1 - k + 1) && S.t1 === n1);
+    const k = +b.dataset.span, [a, e] = monthRange(Math.max(0, n - k), n - 1);
+    b.classList.toggle("sel", k === 0 ? S.t0 === null : S.t0 === a && S.t1 === e);
   });
 }
 const tlSvg = $("#tl");
@@ -674,18 +692,20 @@ const idxAt = e => clamp(Math.floor((e.clientX - tlSvg.getBoundingClientRect().l
 tlSvg.addEventListener("pointerdown", e => {
   stopPlay(); tlSvg.setPointerCapture(e.pointerId);
   const i = idxAt(e);
-  let mode = "new", anchor = i;
-  if (S.t0 !== null) {                     // grab a handle -> move that edge
-    const x = e.clientX - tlSvg.getBoundingClientRect().left, x0 = TL.pad + S.t0 * TL.bw, x1 = TL.pad + (S.t1 + 1) * TL.bw;
-    if (Math.abs(x - x0) < 8) { mode = "edge"; anchor = S.t1; } else if (Math.abs(x - x1) < 8) { mode = "edge"; anchor = S.t0; }
+  let mode = "new", fixed = null;
+  if (S.t0 !== null) {                     // grab a handle -> move that edge (snaps to months)
+    const x = e.clientX - tlSvg.getBoundingClientRect().left;
+    if (Math.abs(x - dayX(S.t0)) < 8) { mode = "start"; fixed = S.t1; } else if (Math.abs(x - dayX(S.t1 + 1)) < 8) { mode = "end"; fixed = S.t0; }
   }
-  TL.drag = { i0: i, anchor, mode, moved: false };
+  TL.drag = { i0: i, mode, fixed, moved: false };
 });
 tlSvg.addEventListener("pointermove", e => {
-  const i = idxAt(e);
-  if (TL.drag) {
-    if (i !== TL.drag.i0) TL.drag.moved = true;
-    if (TL.drag.moved || TL.drag.mode === "edge") { S.t0 = Math.min(i, TL.drag.anchor); S.t1 = Math.max(i, TL.drag.anchor); schedule(); }
+  const i = idxAt(e), D = TL.drag;
+  if (D) {
+    if (i !== D.i0) D.moved = true;
+    if (D.mode === "start") { S.t1 = D.fixed; S.t0 = Math.min(MSTART[i], D.fixed); schedule(); }
+    else if (D.mode === "end") { S.t0 = D.fixed; S.t1 = Math.max(MSTART[i + 1] - 1, D.fixed); schedule(); }
+    else if (D.moved) { [S.t0, S.t1] = monthRange(Math.min(i, D.i0), Math.max(i, D.i0)); schedule(); }
     hideTip(); return;
   }
   const s = TL.stacks[i]; if (!s) return;
@@ -696,8 +716,8 @@ tlSvg.addEventListener("pointermove", e => {
 });
 tlSvg.addEventListener("pointerup", () => {
   if (TL.drag && !TL.drag.moved && TL.drag.mode === "new") {
-    const i = TL.drag.i0;
-    if (S.t0 === i && S.t1 === i) S.t0 = S.t1 = null; else S.t0 = S.t1 = i;
+    const [a, b] = monthRange(TL.drag.i0, TL.drag.i0);
+    if (S.t0 === a && S.t1 === b) S.t0 = S.t1 = null; else { S.t0 = a; S.t1 = b; }
     schedule();
   }
   TL.drag = null;
@@ -705,17 +725,19 @@ tlSvg.addEventListener("pointerup", () => {
 tlSvg.addEventListener("pointerleave", hideTip);
 tlSvg.addEventListener("dblclick", () => { S.t0 = S.t1 = null; schedule(); });
 document.querySelectorAll("[data-span]").forEach(b => b.onclick = () => {
-  stopPlay(); const k = +b.dataset.span, n1 = MONTHS.length - 1;
-  if (!k) S.t0 = S.t1 = null; else { S.t1 = n1; S.t0 = Math.max(0, n1 - k + 1); }
+  stopPlay(); const k = +b.dataset.span, n = MONTHS.length;
+  if (!k) S.t0 = S.t1 = null; else [S.t0, S.t1] = monthRange(Math.max(0, n - k), n - 1);
   schedule();
 });
+const PLAY_STEP = 10;                       // days added at each step of the animation
 let playT = 0;
 function stopPlay() { clearInterval(playT); playT = 0; $("#playic").innerHTML = '<path d="M7 4v16l13-8z"/>'; }
 $("#play").onclick = () => {
   if (playT) return stopPlay();
-  S.t0 = 0; S.t1 = 0; schedule();
+  const end = MSTART[MONTHS.length] - 1;
+  S.t0 = MSTART[0]; S.t1 = Math.min(S.t0 + PLAY_STEP - 1, end); schedule();
   $("#playic").innerHTML = '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>';
-  playT = setInterval(() => { if (S.t1 >= MONTHS.length - 1) return stopPlay(); S.t1++; schedule(); }, 260);
+  playT = setInterval(() => { if (S.t1 >= end) return stopPlay(); S.t1 = Math.min(S.t1 + PLAY_STEP, end); schedule(); }, 200);
 };
 window.addEventListener("resize", () => renderTimeline());
 
@@ -858,7 +880,7 @@ $("#share").onclick = () => { navigator.clipboard?.writeText(location.href).then
 function writeHash() {
   const h = new URLSearchParams();
   if (S.q) h.set("q", S.q);
-  if (S.t0 !== null) h.set("t", MONTHS[S.t0] + "~" + MONTHS[S.t1]);
+  if (S.t0 !== null) h.set("t", isoDay(S.t0) + "~" + isoDay(S.t1));
   for (const d of Object.keys(SETS)) if (S[d].size < SETS[d].length) h.set(d, [...S[d]].join("|"));
   if (S.a0 !== null) h.set("amin", S.a0.toFixed(3)); if (S.a1 !== null) h.set("amax", S.a1.toFixed(3));
   if (S.conf > 0) h.set("conf", S.conf);
@@ -868,7 +890,11 @@ function writeHash() {
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
   S.q = h.get("q") || "";
-  if (h.get("t")) { const [a, b] = h.get("t").split("~"); const i = MONTHS.indexOf(a), j = MONTHS.indexOf(b); if (i >= 0 && j >= 0) { S.t0 = i; S.t1 = j; } }
+  if (h.get("t")) {                       // "YYYY-MM-DD~YYYY-MM-DD" (or whole months "YYYY-MM~YYYY-MM")
+    const [a, b] = h.get("t").split("~");
+    if (a && b) { S.t0 = dayNum(a); S.t1 = b.length === 7 ? MSTART[MONTHS.indexOf(b) + 1] - 1 : dayNum(b);
+                  if (!isFinite(S.t0) || !isFinite(S.t1) || S.t1 < S.t0) S.t0 = S.t1 = null; }
+  }
   for (const d of Object.keys(SETS)) if (h.get(d)) { const v = h.get(d).split("|").filter(x => SETS[d].includes(x)); if (v.length) S[d] = new Set(v); }
   if (h.get("amin")) S.a0 = +h.get("amin"); if (h.get("amax")) S.a1 = +h.get("amax");
   if (h.get("conf")) S.conf = +h.get("conf");
@@ -898,7 +924,9 @@ fetch("/api/alerts").then(r => r.json()).then(fc => {
     let [y, m] = ms[0].split("-").map(Number); const last = ms[ms.length - 1];
     while (true) { const k = `${y}-${String(m).padStart(2, "0")}`; MONTHS.push(k); if (k >= last) break; if (++m > 12) { m = 1; y++; } }
   }
-  ALL.forEach(f => f.m = MONTHS.indexOf(f.p.first_detected_date.slice(0, 7)));
+  ALL.forEach(f => { f.m = MONTHS.indexOf(f.p.first_detected_date.slice(0, 7)); f.day = dayNum(f.p.first_detected_date); });
+  MSTART = MONTHS.map(m => dayNum(m + "-01"));
+  if (MONTHS.length) { const [y, m] = MONTHS[MONTHS.length - 1].split("-").map(Number); MSTART.push(Date.UTC(y, m, 1) / 864e5); }
   const pc = {}; ALL.forEach(f => pc[f.prov] = (pc[f.prov] || 0) + 1);
   PROVS = Object.keys(pc).sort((a, b) => pc[b] - pc[a]); SETS.province = PROVS;
   const areas = ALL.map(f => f.p.area_ha).filter(a => a > 0);
