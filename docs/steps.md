@@ -336,3 +336,21 @@ problems met. Detailed results are in the other documents:
    lines repeated; `--` printed as one dash in code.
 6. **Clean-up:** unused packages removed from `environment.yml` (xarray, rioxarray, folium, boto3, tqdm: never
    imported); no unused function left. Tests: 113 passed. Tag `v1.0`.
+
+## After v1.0 — dashboard redesign
+
+1. **New look (`dashboard/index.html`):** dark theme, KPI cards over the map (alerts, area lost, high priority,
+   share caught early), basemaps Dark / Satellite (Esri) / Streets + Sentinel-2 overlay; CARTO dark tiles now
+   need an API key, so Esri's dark grey canvas is used.
+2. **Filter studio:** presets (high priority, fires, caught early, ≥ 10 ha, last 12 months, to review), cause /
+   province / status chips with an "only" shortcut, priority / found-by / level / feedback toggles, area range
+   (log scale) and minimum detection confidence, each with a histogram. Counts next to every choice show what it
+   would give with the other filters. Active filters appear as removable tags on the map.
+3. **Timeline:** monthly bars stacked by cause; click a month, drag a range, presets (6 / 12 / 24 months) and a
+   play button that adds the alerts month by month.
+4. **Details:** dates as steps, gauges for the confidences, before/after image (click to enlarge), previous /
+   next alert (arrow keys), feedback and history. The whole view (filters + selected alert) is kept in the URL,
+   so "Share view" copies a link that reopens it.
+5. Filtering now runs in the browser on all alerts (instant); the server API is unchanged. Cause colours are the
+   report's hue families, adjusted for the dark map and checked for colour-blind separation. Tests: 113 passed;
+   checked in the browser at 1600×900 and 1280×800, no console errors.

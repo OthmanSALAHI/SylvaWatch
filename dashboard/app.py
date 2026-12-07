@@ -28,8 +28,10 @@ from agents.db import AlertStore, InvalidTransition, open_store  # noqa: E402
 
 log = get_logger("dashboard")
 HERE = Path(__file__).resolve().parent
-CAUSE_COLORS = {"plantation_harvest": "#2e86c1", "fire": "#e74c3c", "agriculture": "#f1c40f",
-                "urban_infrastructure": "#8e44ad", "degradation_other": "#16a085", "unknown": "#7f8c8d"}
+# Same hue families as the report figures, shifted for the dark map and checked for colour-blind
+# separation in this order (adjacent pairs); "unknown" stays a neutral grey on purpose.
+CAUSE_COLORS = {"plantation_harvest": "#3d95dc", "fire": "#ef5b4b", "degradation_other": "#22b08c",
+                "agriculture": "#c8930f", "urban_infrastructure": "#a368d6", "unknown": "#8691a3"}
 
 
 def alerts_geojson(store: AlertStore, q: dict) -> dict:
