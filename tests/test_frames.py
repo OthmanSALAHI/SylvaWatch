@@ -1,4 +1,4 @@
-"""Sentinel-2 time-lapse frames for the dashboard (tools/make_frames.py)."""
+"""Sentinel-2 time-lapse tiles for the dashboard (tools/make_frames.py)."""
 
 import json
 
@@ -34,18 +34,23 @@ def test_frames_fill_cloud_gaps_and_skip_when_fresh(tmp_path):
     m = MF.build(cfg)
     assert [f["date"] for f in m["frames"]] == ["2024-04-01", "2024-05-01"]
     assert m["frames"][0]["filled_pct"] == 0 and 40 < m["frames"][1]["filled_pct"] < 60
-    assert MF.is_fresh(cfg)
+    assert MF.is_fresh(cfg) and m["maxzoom"] == MF.ZMAX
     (s, w), (n, e) = m["bounds"]
-    assert 34 < s < n < 34.2 and -6.7 < w < e < -6.5                       # EPSG:3857 frame placed in lat/lon
+    assert 34 < s < n < 34.2 and -6.7 < w < e < -6.5                       # zoom-14 tile grid, in lat/lon
     from PIL import Image
 
-    px = np.asarray(Image.open(tmp_path / "fr" / "S2_2024-05-01.webp").convert("RGBA")).astype(int)
-    h = px.shape[0]
-    top, bottom = px[h // 5, px.shape[1] // 2], px[4 * h // 5, px.shape[1] // 2]
-    assert top[3] == 255 and bottom[3] == 255
-    assert bottom[0] > top[0] + 40                           # new (brighter) date below, older date kept above
+    rows = []                                                # (global row, red) of the opaque pixels at zoom 14
+    for t in (tmp_path / "fr" / "tiles" / "2024-05-01" / "14").glob("*/*.webp"):
+        px = np.asarray(Image.open(t).convert("RGBA")).astype(int)
+        y, _ = np.nonzero(px[..., 3] == 255)
+        rows += list(zip(int(t.stem) * 256 + y, px[..., 0][px[..., 3] == 255]))
+    rows = np.array(rows)
+    lo, hi = rows[:, 0].min(), rows[:, 0].max()
+    top = rows[rows[:, 0] < lo + (hi - lo) * .3, 1].mean()
+    bottom = rows[rows[:, 0] > hi - (hi - lo) * .3, 1].mean()
+    assert bottom > top + 40                                 # new (brighter) date below, older date kept above
 
     stamp = (tmp_path / "fr" / "frames.json").stat().st_mtime_ns
     MF.build(cfg)                                            # up to date -> nothing rewritten
     assert (tmp_path / "fr" / "frames.json").stat().st_mtime_ns == stamp
-    assert json.loads((tmp_path / "fr" / "frames.json").read_text())["res"] == MF.RES_M
+    assert json.loads((tmp_path / "fr" / "frames.json").read_text())["version"] == MF.VERSION

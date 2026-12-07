@@ -217,10 +217,11 @@ python dashboard/app.py                                   # http://localhost:850
   province, status, feedback, with live counts), timeline of first detections with a play button (10 days
   per step), details with before/after thumbnail and reasons, **Real alert / False alarm** buttons saved in
   the database, statistics. It listens on 127.0.0.1 only.
-- **Sentinel-2 time-lapse:** one real image per collected date (`tools/make_frames.py`, ~30 m, reprojected to
-  the web map, cloud gaps filled from the previous clear image) swapped while the timeline plays, so the
-  clearings appear on the ground. The dashboard builds the frames in the background on start when they are
-  missing or older than the image index (~3 min, ~20 MB in `data/dashboard/frames/`).
+- **Sentinel-2 time-lapse:** one real image per collected date at the full 10 m detail (`tools/make_frames.py`:
+  reprojected to the web map and cut into map tiles for zooms 10-14, cloud gaps filled from the previous clear
+  image), swapped while the timeline plays, so the clearings appear on the ground. The dashboard builds the
+  tiles in the background on start when they are missing or older than the image index (~20 min the first
+  time, ~12 MB per date, 336 MB in `data/dashboard/frames/`).
 
 ### E-mail alerts (optional, never sent without you)
 

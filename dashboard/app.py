@@ -103,13 +103,32 @@ def frames_info(cfg: dict) -> dict:
     """Time-lapse frames for the map (list of dates + bounds), or the build state while they are made."""
     from tools.make_frames import frames_dir, is_fresh
 
+    from tools.make_frames import VERSION
+
     meta = frames_dir(cfg) / "frames.json"
-    if FRAMES["state"] != "building" and meta.exists():
-        m = json.loads(meta.read_text())
+    m = json.loads(meta.read_text()) if meta.exists() else {}
+    if FRAMES["state"] != "building" and m.get("version") == VERSION:
         for f in m["frames"]:
-            f["url"] = "/frames/" + f["file"]
-        return {"state": "ready" if is_fresh(cfg, m.get("res")) else "outdated", **m}
-    return {"state": FRAMES["state"], "error": FRAMES["error"], "frames": []}
+            f["url"] = f"/tiles/{f['date']}/{{z}}/{{x}}/{{y}}.webp"
+        return {"state": "ready" if is_fresh(cfg) else "outdated", **m}
+    return {"state": FRAMES["state"] if FRAMES["state"] != "idle" else "missing", "error": FRAMES["error"], "frames": []}
+
+
+_EMPTY_TILE: bytes = b""
+
+
+def empty_tile() -> bytes:
+    """Transparent 1x1 PNG returned for tiles outside the imaged zone (no broken-image icons)."""
+    global _EMPTY_TILE
+    if not _EMPTY_TILE:
+        import io
+
+        from PIL import Image
+
+        buf = io.BytesIO()
+        Image.new("RGBA", (1, 1)).save(buf, "PNG")
+        _EMPTY_TILE = buf.getvalue()
+    return _EMPTY_TILE
 
 
 def build_frames_async(cfg: dict) -> None:
@@ -117,6 +136,18 @@ def build_frames_async(cfg: dict) -> None:
     from tools import make_frames as MF
 
     if MF.is_fresh(cfg):
+        return
+    if MF.building(cfg):                                       # e.g. started by hand: just wait for it
+        FRAMES["state"] = "building"
+
+        def wait():
+            import time
+
+            while MF.building(cfg):
+                time.sleep(10)
+            FRAMES["state"] = "ready" if MF.is_fresh(cfg) else "failed"
+
+        threading.Thread(target=wait, daemon=True).start()
         return
 
     def run():
@@ -136,11 +167,11 @@ class Handler(BaseHTTPRequestHandler):
     store: AlertStore = None
     cfg: dict = None
 
-    def _send(self, code: int, body: bytes, ctype: str) -> None:
+    def _send(self, code: int, body: bytes, ctype: str, cache: str = "no-store") -> None:
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
         self.end_headers()
         self.wfile.write(body)
 
@@ -173,10 +204,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(s2_overlay(self.cfg) or {})
         if u.path == "/api/frames":
             return self._json(frames_info(self.cfg))
-        if u.path.startswith("/frames/"):
+        if u.path.startswith("/tiles/"):                       # time-lapse tiles: /tiles/<date>/<z>/<x>/<y>.webp
             from tools.make_frames import frames_dir
 
-            return self._file(frames_dir(self.cfg), u.path[len("/frames/"):], "image/webp")
+            base = frames_dir(self.cfg) / "tiles"
+            p = (base / u.path[len("/tiles/"):]).resolve()
+            if base.resolve() not in p.parents:                 # no path traversal
+                return self._send(404, b"not found", "text/plain")
+            if not p.is_file():
+                return self._send(200, empty_tile(), "image/png", "max-age=3600")
+            return self._send(200, p.read_bytes(), "image/webp", "max-age=86400")
         if u.path.startswith("/thumbs/"):
             name = u.path[len("/thumbs/"):]
             ctype = "image/jpeg" if name.lower().endswith((".jpg", ".jpeg")) else "image/png"

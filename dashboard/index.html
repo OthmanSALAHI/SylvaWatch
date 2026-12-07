@@ -414,24 +414,34 @@ document.querySelectorAll("[data-bm]").forEach(b => b.onclick = () => {
   document.querySelectorAll("[data-bm]").forEach(x => x.classList.toggle("sel", x === b));
 });
 $("#polybtn").onclick = e => { const on = !map.hasLayer(polyLayer); on ? polyLayer.addTo(map) : map.removeLayer(polyLayer); $("#polybtn").classList.toggle("sel", on); };
-/* Sentinel-2 time-lapse: one real image per collected date, swapped as the timeline moves */
+/* Sentinel-2 time-lapse: one tile layer per collected date (10 m), swapped as the timeline moves.
+   The next date is preloaded invisibly; a date is shown only once its visible tiles are loaded (no flicker). */
 map.createPane("s2"); map.getPane("s2").style.zIndex = 350;
-const FR = { list: [], ov: null, on: false, cur: null, want: null, cache: {} };
+const FR = { list: [], bounds: null, zoom: [10, 14], on: false, cur: null, want: null, layers: new Map(), zi: 1 };
 const s2btn = $("#s2btn");
 function framesReady(m) {
   FR.list = m.frames.map(f => ({ ...f, day: dayNum(f.date) }));
-  FR.ov = L.imageOverlay(FR.list[FR.list.length - 1].url, m.bounds, { pane: "s2", opacity: 1, interactive: false });
+  FR.bounds = L.latLngBounds(m.bounds); FR.zoom = [m.minzoom, m.maxzoom];
   s2btn.style.display = ""; s2btn.querySelector(".lab").textContent = "🛰️ Time-lapse";
-  s2btn.title = `${FR.list.length} real images, ${fmtDate(FR.list[0].date)} – ${fmtDate(FR.list[FR.list.length - 1].date)}`;
+  s2btn.title = `${FR.list.length} Sentinel-2 images at 10 m, ${fmtDate(FR.list[0].date)} – ${fmtDate(FR.list[FR.list.length - 1].date)}`;
   s2btn.onclick = () => setFrames(!FR.on);
   if (ALL.length) renderTimeline();
 }
+function frameLayer(f) {
+  let l = FR.layers.get(f.date);
+  if (!l) {
+    l = L.tileLayer(f.url, { pane: "s2", bounds: FR.bounds, minNativeZoom: FR.zoom[0], maxNativeZoom: FR.zoom[1], maxZoom: 19,
+                             opacity: 0, keepBuffer: 1, attribution: "Copernicus Sentinel-2 (processed)" });
+    FR.layers.set(f.date, l);
+  }
+  return l;
+}
 function setFrames(on) {
-  if (!FR.ov || on === FR.on) return;
+  if (!FR.list.length || on === FR.on) return;
   FR.on = on; s2btn.classList.toggle("sel", on);
   for (const f of ALL) f.poly.setStyle({ fillOpacity: on ? .04 : .32 });   // outlines only: the ground stays visible
-  if (on) { FR.ov.addTo(map); FR.list.forEach(f => { if (!FR.cache[f.url]) { const im = new Image(); im.src = f.url; FR.cache[f.url] = im; } }); FR.cur = null; showFrame(); }
-  else map.removeLayer(FR.ov);
+  if (on) { FR.cur = null; showFrame(); }
+  else { FR.layers.forEach(l => map.hasLayer(l) && map.removeLayer(l)); FR.cur = FR.want = null; }
   $("#imgdate").style.display = on ? "" : "none";
   if (ALL.length) renderTimeline();
 }
@@ -444,24 +454,33 @@ function frameFor() {                       // latest image taken on or before t
 }
 function showFrame() {
   if (!FR.on) return;
-  const f = frameFor(); if (!f || f === FR.cur) return;
+  const f = frameFor(); if (!f || f === FR.cur || f === FR.want) return;
   FR.want = f;
-  const im = FR.cache[f.url] || (FR.cache[f.url] = Object.assign(new Image(), { src: f.url }));
+  const l = frameLayer(f);
+  if (!map.hasLayer(l)) l.addTo(map);
+  let shown = false;
   const swap = () => {
-    if (FR.want !== f) return;
-    FR.ov.setUrl(f.url); FR.cur = f;
-    $("#imgdate").innerHTML = `🛰️ Sentinel-2 image of <b>${fmtDate(f.date)}</b>` +
+    if (shown || FR.want !== f) return;
+    shown = true;
+    l.setZIndex(++FR.zi); l.setOpacity(1); FR.cur = f;
+    const next = FR.list[FR.list.indexOf(f) + 1], keep = new Set([l, next && frameLayer(next)]);
+    FR.layers.forEach(x => { if (!keep.has(x) && map.hasLayer(x)) { map.removeLayer(x); x.setOpacity(0); } });
+    if (next) { const n = frameLayer(next); if (!map.hasLayer(n)) n.setOpacity(0).addTo(map); }   // preload the next date
+    $("#imgdate").innerHTML = `🛰️ Sentinel-2 image of <b>${fmtDate(f.date)}</b> <span class="muted">· 10 m</span>` +
       (f.filled_pct >= 1 ? `<br><span class="muted" style="font-size:11.5px">${fmt(f.filled_pct)} % of cloud gaps filled from earlier images</span>` : "");
     renderTimeline();
   };
-  im.complete && im.naturalWidth ? swap() : im.addEventListener("load", swap, { once: true });
+  if (!l.isLoading()) setTimeout(swap, 0); else l.once("load", swap);
+  setTimeout(swap, 2500);                   // never wait longer than this for slow tiles
 }
 (function loadFrames(tries = 0) {
   fetch("/api/frames").then(r => r.json()).then(m => {
-    if (m.frames && m.frames.length) return framesReady(m);
-    if (m.state === "building" && tries < 60) {
+    // tiles only (version 2, "{z}/{x}/{y}" urls); an older server or older images -> static fallback below
+    if (m.frames && m.frames.length && m.version === 2 && String(m.frames[0].url).includes("{z}")) return framesReady(m);
+    if ((m.state === "building" || m.state === "missing") && tries < 200) {
       s2btn.style.display = ""; s2btn.querySelector(".lab").textContent = "Time-lapse: preparing…"; s2btn.onclick = null;
-      return setTimeout(() => loadFrames(tries + 1), 8000);
+      s2btn.title = "The 10 m images are being prepared in the background (~20 min the first time).";
+      return setTimeout(() => loadFrames(tries + 1), 15000);
     }
     fetch("/api/overlay").then(r => r.json()).then(o => {         // fallback: one static composite
       if (!o.url) return;

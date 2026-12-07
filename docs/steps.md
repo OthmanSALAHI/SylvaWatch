@@ -365,3 +365,8 @@ problems met. Detailed results are in the other documents:
    latest image before the current date; the image dates are marked ▲ under the timeline; alert shapes become
    outlines so the ground stays visible. Checked on the fire alert A-EA2023-00412: the burn scar is absent on
    the 8 Sep 2022 frame and visible on 6 May 2023. Built in the background by the dashboard when missing.
+7. **Time-lapse at 10 m:** the 30 m images were blurry once zoomed in. `tools/make_frames.py` now reprojects
+   each date at full resolution onto the zoom-14 web-map grid (~8 m pixels here) and cuts it into 256 px WebP
+   tiles for zooms 10-14 (~1,050 tiles and ~45 s per date; 29 dates = 30,489 tiles, 336 MB, 22 min; data folder 7.1 GB).
+   The dashboard serves `/tiles/<date>/<z>/<x>/<y>.webp`, shows a date only once its visible tiles are loaded
+   and preloads the next date, so playing does not flicker.
