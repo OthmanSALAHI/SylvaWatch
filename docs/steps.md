@@ -348,7 +348,8 @@ problems met. Detailed results are in the other documents:
    would give with the other filters. Active filters appear as removable tags on the map.
 3. **Timeline:** monthly bars stacked by cause; click a month, drag a range, presets (6 / 12 / 24 months) and a
    play button. The time filter works in days: play adds 10 days per step, 0.9 s per step by default (speed
-   button: slow 1.6 s / normal 0.9 s / fast 0.35 s; pause then play resumes). Bars stay monthly; inside each bar
+   button: slow 1.6 s / normal 0.9 s / fast 0.35 s; pause then play resumes; with a range selected,
+   e.g. "Last 6 mo", play runs only that range). Bars stay monthly; inside each bar
    the alerts already in the range are bright, the rest dimmed.
 4. **Details:** dates as steps, gauges for the confidences, before/after image (click to enlarge), previous /
    next alert (arrow keys), feedback and history. The whole view (filters + selected alert) is kept in the URL,

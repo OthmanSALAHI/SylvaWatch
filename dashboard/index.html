@@ -812,19 +812,22 @@ document.querySelectorAll("[data-span]").forEach(b => b.onclick = () => {
 const PLAY_STEP = 10;                       // days added at each step of the animation
 const SPEEDS = [["Slow", 1600], ["Normal", 900], ["Fast", 350]];   // milliseconds per 10-day step
 let speed = 1, playT = 0, playEnd = null;
+let PR = null;                              // [start, end] played: the selected range, or everything
 function tick() {
-  const end = MSTART[MONTHS.length] - 1;
-  if (S.t1 >= end) return stopPlay();
-  S.t1 = Math.min(S.t1 + PLAY_STEP, end); playEnd = S.t1; schedule();
+  if (S.t1 >= PR[1]) return stopPlay();
+  S.t1 = Math.min(S.t1 + PLAY_STEP, PR[1]); playEnd = S.t1; schedule();
 }
 function startTimer() { clearInterval(playT); playT = setInterval(tick, SPEEDS[speed][1]); }
 function stopPlay() { clearInterval(playT); playT = 0; $("#playic").innerHTML = '<path d="M7 4v16l13-8z"/>'; }
 $("#play").onclick = () => {
   if (playT) return stopPlay();
   setFrames(true);
-  const end = MSTART[MONTHS.length] - 1;
-  const resume = S.t0 === MSTART[0] && S.t1 === playEnd && S.t1 < end;      // paused -> continue from there
-  if (!resume) { S.t0 = MSTART[0]; S.t1 = Math.min(S.t0 + PLAY_STEP - 1, end); playEnd = S.t1; schedule(); }
+  const resume = PR && S.t0 === PR[0] && S.t1 === playEnd && S.t1 < PR[1];   // paused -> continue from there
+  if (!resume) {
+    // a range is selected (e.g. "Last 6 mo") -> play only that range, otherwise the whole period
+    PR = S.t0 === null ? [MSTART[0], MSTART[MONTHS.length] - 1] : [S.t0, S.t1];
+    S.t0 = PR[0]; S.t1 = Math.min(PR[0] + PLAY_STEP - 1, PR[1]); playEnd = S.t1; schedule();
+  }
   $("#playic").innerHTML = '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>';
   startTimer();
 };
