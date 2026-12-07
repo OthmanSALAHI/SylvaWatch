@@ -355,3 +355,12 @@ problems met. Detailed results are in the other documents:
 5. Filtering now runs in the browser on all alerts (instant); the server API is unchanged. Cause colours are the
    report's hue families, adjusted for the dark map and checked for colour-blind separation. Tests: 113 passed;
    checked in the browser at 1600×900 and 1280×800, no console errors.
+6. **Sentinel-2 time-lapse:** the satellite basemap (Esri) is one fixed mosaic, so it cannot show change.
+   `tools/make_frames.py` makes one frame per collected image (29 dates, Apr 2021 – Sep 2025): true colour,
+   ~30 m, reprojected to EPSG:3857 so it sits exactly on the map, same fixed stretch for every date, cloud gaps
+   filled from the previous clear image (share stored per frame: 0–1 % except 24 Jun 2024, 51 %). Only the zone
+   imaged on at least half of the dates is shown (the collector keeps the tiles around the forest; the 2021
+   images covered more, which would have stayed frozen). Playing the timeline turns the layer on and shows the
+   latest image before the current date; the image dates are marked ▲ under the timeline; alert shapes become
+   outlines so the ground stays visible. Checked on the fire alert A-EA2023-00412: the burn scar is absent on
+   the 8 Sep 2022 frame and visible on 6 May 2023. Built in the background by the dashboard when missing.

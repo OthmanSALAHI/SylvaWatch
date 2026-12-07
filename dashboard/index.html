@@ -148,6 +148,9 @@
   #dock .dh h3 { margin: 0; font-size: 11.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 650; }
   #dock .dh .rng { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   #dock .dh h3, .mini { white-space: nowrap; flex: none; }
+  #imgdate { left: 14px; bottom: 150px; padding: 8px 13px; font-size: 12.5px; border-color: rgba(96, 165, 250, .45); max-width: 60%; }
+  #imgdate b { font-size: 14px; }
+  #tl .fr { fill: #60a5fa; opacity: .55; } #tl .fr.cur { opacity: 1; }
   #dock .dh .sp { flex: 1; }
   .play { width: 38px; height: 38px; border-radius: 50%; border: 0; display: grid; place-items: center; align-self: center;
           background: linear-gradient(135deg, #34d399, #059669); color: #04120c; box-shadow: 0 4px 16px rgba(16, 185, 129, .4); transition: transform .15s; }
@@ -324,7 +327,7 @@
       <button data-bm="sat">🛰️ Satellite</button>
       <button data-bm="osm">🗺️ Streets</button>
       <hr>
-      <button id="s2btn" style="display:none">Sentinel-2 <span class="tog"></span></button>
+      <button id="s2btn" style="display:none"><span class="lab">Sentinel-2</span> <span class="tog"></span></button>
       <button id="polybtn" class="sel">Outlines <span class="tog"></span></button>
       <hr>
       <div id="legend">
@@ -332,6 +335,7 @@
         <div class="row"><svg width="34" height="12"><rect x="2" y="2" width="30" height="8" rx="2" fill="none" stroke="#94a3b8" stroke-dasharray="4 3"/></svg> candidate</div>
       </div>
     </div>
+    <div id="imgdate" class="float glass" style="display:none"></div>
     <div id="dock" class="float glass">
       <div class="dh"><h3>Timeline · first detection</h3><span class="rng" id="rng">All months</span><span class="sp"></span>
         <button class="mini" data-span="6">Last 6 mo</button><button class="mini" data-span="12">Last 12 mo</button>
@@ -399,7 +403,7 @@ const BASE = {
     { maxZoom: 19, attribution: "Imagery &copy; Esri, Maxar, Earthstar Geographics" }),
   osm: L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap contributors" }),
 };
-let base = BASE.dark.addTo(map), s2 = null;
+let base = BASE.dark.addTo(map);
 const renderer = L.canvas({ padding: .3 });
 const polyLayer = L.layerGroup().addTo(map), dotLayer = L.layerGroup().addTo(map);
 let pulse = null;
@@ -409,12 +413,63 @@ document.querySelectorAll("[data-bm]").forEach(b => b.onclick = () => {
   document.querySelectorAll("[data-bm]").forEach(x => x.classList.toggle("sel", x === b));
 });
 $("#polybtn").onclick = e => { const on = !map.hasLayer(polyLayer); on ? polyLayer.addTo(map) : map.removeLayer(polyLayer); $("#polybtn").classList.toggle("sel", on); };
-fetch("/api/overlay").then(r => r.json()).then(o => {
-  if (!o.url) return;
-  s2 = L.imageOverlay(o.url, o.bounds, { opacity: .9 });
-  const b = $("#s2btn"); b.style.display = ""; b.title = o.label;
-  b.onclick = () => { const on = !map.hasLayer(s2); on ? s2.addTo(map) : map.removeLayer(s2); b.classList.toggle("sel", on); };
-});
+/* Sentinel-2 time-lapse: one real image per collected date, swapped as the timeline moves */
+map.createPane("s2"); map.getPane("s2").style.zIndex = 350;
+const FR = { list: [], ov: null, on: false, cur: null, want: null, cache: {} };
+const s2btn = $("#s2btn");
+function framesReady(m) {
+  FR.list = m.frames.map(f => ({ ...f, day: dayNum(f.date) }));
+  FR.ov = L.imageOverlay(FR.list[FR.list.length - 1].url, m.bounds, { pane: "s2", opacity: 1, interactive: false });
+  s2btn.style.display = ""; s2btn.querySelector(".lab").textContent = "🛰️ Time-lapse";
+  s2btn.title = `${FR.list.length} real images, ${fmtDate(FR.list[0].date)} – ${fmtDate(FR.list[FR.list.length - 1].date)}`;
+  s2btn.onclick = () => setFrames(!FR.on);
+  if (ALL.length) renderTimeline();
+}
+function setFrames(on) {
+  if (!FR.ov || on === FR.on) return;
+  FR.on = on; s2btn.classList.toggle("sel", on);
+  for (const f of ALL) f.poly.setStyle({ fillOpacity: on ? .04 : .32 });   // outlines only: the ground stays visible
+  if (on) { FR.ov.addTo(map); FR.list.forEach(f => { if (!FR.cache[f.url]) { const im = new Image(); im.src = f.url; FR.cache[f.url] = im; } }); FR.cur = null; showFrame(); }
+  else map.removeLayer(FR.ov);
+  $("#imgdate").style.display = on ? "" : "none";
+  if (ALL.length) renderTimeline();
+}
+function frameFor() {                       // latest image taken on or before the end of the time range
+  if (!FR.list.length) return null;
+  const end = S.t0 === null ? Infinity : S.t1;
+  let f = FR.list[0];
+  for (const x of FR.list) if (x.day <= end) f = x;
+  return f;
+}
+function showFrame() {
+  if (!FR.on) return;
+  const f = frameFor(); if (!f || f === FR.cur) return;
+  FR.want = f;
+  const im = FR.cache[f.url] || (FR.cache[f.url] = Object.assign(new Image(), { src: f.url }));
+  const swap = () => {
+    if (FR.want !== f) return;
+    FR.ov.setUrl(f.url); FR.cur = f;
+    $("#imgdate").innerHTML = `🛰️ Sentinel-2 image of <b>${fmtDate(f.date)}</b>` +
+      (f.filled_pct >= 1 ? `<br><span class="muted" style="font-size:11.5px">${fmt(f.filled_pct)} % of cloud gaps filled from earlier images</span>` : "");
+    renderTimeline();
+  };
+  im.complete && im.naturalWidth ? swap() : im.addEventListener("load", swap, { once: true });
+}
+(function loadFrames(tries = 0) {
+  fetch("/api/frames").then(r => r.json()).then(m => {
+    if (m.frames && m.frames.length) return framesReady(m);
+    if (m.state === "building" && tries < 60) {
+      s2btn.style.display = ""; s2btn.querySelector(".lab").textContent = "Time-lapse: preparing…"; s2btn.onclick = null;
+      return setTimeout(() => loadFrames(tries + 1), 8000);
+    }
+    fetch("/api/overlay").then(r => r.json()).then(o => {         // fallback: one static composite
+      if (!o.url) return;
+      const s2 = L.imageOverlay(o.url, o.bounds, { pane: "s2", opacity: .9 });
+      s2btn.style.display = ""; s2btn.title = o.label; s2btn.querySelector(".lab").textContent = "Sentinel-2";
+      s2btn.onclick = () => { const on = !map.hasLayer(s2); on ? s2.addTo(map) : map.removeLayer(s2); s2btn.classList.toggle("sel", on); };
+    });
+  }).catch(() => {});
+})();
 
 function tipHtml(p) {
   return `<div style="display:flex;gap:8px;align-items:center;margin-bottom:3px"><span class="dot" style="background:${COLORS[p.cause] || "#888"}"></span>
@@ -484,7 +539,7 @@ function update() {
     else if (fl.length === 1) FACET[fl[0]].push(f);
   }
   SHOWN.sort((a, b) => b.p.first_detected_date.localeCompare(a.p.first_detected_date) || b.p.area_ha - a.p.area_ha);
-  renderMap(); renderKpis(); renderFacets(); renderTimeline(); renderTags();
+  renderMap(); renderKpis(); renderFacets(); renderTimeline(); renderTags(); showFrame();
   if (S.sel) { const f = ALL.find(x => x.p.alert_id === S.sel); f ? renderDetail(f) : renderInsights(); } else renderInsights();
   writeHash();
 }
@@ -678,6 +733,11 @@ function renderTimeline() {
       h += `<line x1="${x}" x2="${x}" y1="${base}" y2="${base + 5}" stroke="rgba(148,163,184,.4)"/><text x="${x + 3}" y="${base + 17}">${m.slice(0, 4)}</text>`;
     } else if (bw > 14 && (+m.slice(5)) % 3 === 1) h += `<text x="${pad + i * bw + 2}" y="${base + 17}" style="font-size:9.5px;opacity:.6">${MON[+m.slice(5) - 1]}</text>`;
   });
+  if (FR.list.length) for (const f of FR.list) {                           // ▲ = a Sentinel-2 image exists on that date
+    if (f.day < MSTART[0] || f.day >= MSTART[n]) continue;
+    const x = dayX(f.day), on = FR.on && FR.cur === f;
+    h += `<path class="fr ${on ? "cur" : ""}" d="M${x - 3.5} ${base + 8} L${x} ${base + 2} L${x + 3.5} ${base + 8} Z"><title>Sentinel-2 image ${f.date}</title></path>`;
+  }
   h += `<text x="${W - pad}" y="${top + 8}" text-anchor="end">${fmt(max)} / month max</text>`;
   svg.innerHTML = h;
   $("#rng").textContent = S.t0 === null ? `All months · ${fmtMonth(MONTHS[0])} – ${fmtMonth(MONTHS[n - 1])}`
@@ -734,6 +794,7 @@ let playT = 0;
 function stopPlay() { clearInterval(playT); playT = 0; $("#playic").innerHTML = '<path d="M7 4v16l13-8z"/>'; }
 $("#play").onclick = () => {
   if (playT) return stopPlay();
+  setFrames(true);
   const end = MSTART[MONTHS.length] - 1;
   S.t0 = MSTART[0]; S.t1 = Math.min(S.t0 + PLAY_STEP - 1, end); schedule();
   $("#playic").innerHTML = '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>';

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import sys
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -95,6 +96,42 @@ def s2_overlay(cfg: dict) -> dict | None:
     return m
 
 
+FRAMES = {"state": "idle", "error": None}
+
+
+def frames_info(cfg: dict) -> dict:
+    """Time-lapse frames for the map (list of dates + bounds), or the build state while they are made."""
+    from tools.make_frames import frames_dir, is_fresh
+
+    meta = frames_dir(cfg) / "frames.json"
+    if FRAMES["state"] != "building" and meta.exists():
+        m = json.loads(meta.read_text())
+        for f in m["frames"]:
+            f["url"] = "/frames/" + f["file"]
+        return {"state": "ready" if is_fresh(cfg, m.get("res")) else "outdated", **m}
+    return {"state": FRAMES["state"], "error": FRAMES["error"], "frames": []}
+
+
+def build_frames_async(cfg: dict) -> None:
+    """(Re)build the time-lapse frames in a thread if they are missing or older than the image index."""
+    from tools import make_frames as MF
+
+    if MF.is_fresh(cfg):
+        return
+
+    def run():
+        FRAMES["state"] = "building"
+        try:
+            MF.build(cfg)
+            FRAMES["state"] = "ready"
+        except Exception as e:  # noqa: BLE001 - shown in the dashboard, the map still works
+            FRAMES.update(state="failed", error=str(e))
+            log.warning("time-lapse frames not built: %s", e)
+
+    print("Building the Sentinel-2 time-lapse frames in the background (~3 min the first time)...")
+    threading.Thread(target=run, daemon=True).start()
+
+
 class Handler(BaseHTTPRequestHandler):
     store: AlertStore = None
     cfg: dict = None
@@ -134,6 +171,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(self.store.history(q.get("id", [""])[0]))
         if u.path == "/api/overlay":
             return self._json(s2_overlay(self.cfg) or {})
+        if u.path == "/api/frames":
+            return self._json(frames_info(self.cfg))
+        if u.path.startswith("/frames/"):
+            from tools.make_frames import frames_dir
+
+            return self._file(frames_dir(self.cfg), u.path[len("/frames/"):], "image/webp")
         if u.path.startswith("/thumbs/"):
             name = u.path[len("/thumbs/"):]
             ctype = "image/jpeg" if name.lower().endswith((".jpg", ".jpeg")) else "image/png"
@@ -176,6 +219,7 @@ def main(argv: list[str] | None = None) -> None:
     a = ap.parse_args(argv)
     srv = make_server(store=AlertStore(project_path(a.db)) if a.db else None, port=a.port)
     host, port = srv.server_address[:2]
+    build_frames_async(Handler.cfg)
     print(f"Dashboard on http://localhost:{port}  (Ctrl+C to stop)")
     try:
         srv.serve_forever()

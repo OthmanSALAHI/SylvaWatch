@@ -250,6 +250,7 @@ alerts:                                       # Phase 7: Alerteur-Géolocalisé 
 dashboard:                                    # Phase 7: python dashboard/app.py (standard library web server)
   host: 127.0.0.1
   port: 8501
+  frames_dir: data/dashboard/frames           # Sentinel-2 time-lapse (tools/make_frames.py, built on start)
 
 orchestrator:                                 # Phase 8: python -m orchestrator.pipeline
   state: data/state.json                      # what was built from which images (idempotent reruns)

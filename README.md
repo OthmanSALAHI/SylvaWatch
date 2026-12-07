@@ -213,9 +213,14 @@ python dashboard/app.py                                   # http://localhost:850
 - `level = alert` when detection confidence ≥ 0.6 or the early polygon is confirmed, otherwise `candidate`
   (dashboard only). The e-mail lists the 25 most recent high-priority alerts and counts the others.
 - Priority high / medium / low from area, confidence and cause (fire and urban first, plantation harvest last).
-- Dashboard: map (OSM + Sentinel-2 overlay), filters (dates, cause, priority, status, level), details
-  with before/after thumbnail and reasons, **Real alert / False alarm** buttons saved in the database,
-  statistics. It listens on 127.0.0.1 only.
+- Dashboard: map (dark / satellite / streets), filter studio (presets, cause, priority, area, confidence,
+  province, status, feedback, with live counts), timeline of first detections with a play button (10 days
+  per step), details with before/after thumbnail and reasons, **Real alert / False alarm** buttons saved in
+  the database, statistics. It listens on 127.0.0.1 only.
+- **Sentinel-2 time-lapse:** one real image per collected date (`tools/make_frames.py`, ~30 m, reprojected to
+  the web map, cloud gaps filled from the previous clear image) swapped while the timeline plays, so the
+  clearings appear on the ground. The dashboard builds the frames in the background on start when they are
+  missing or older than the image index (~3 min, ~20 MB in `data/dashboard/frames/`).
 
 ### E-mail alerts (optional, never sent without you)
 
@@ -279,4 +284,5 @@ python tools/make_nb03.py; jupyter nbconvert --to notebook --execute --inplace n
 - Context (Phase 6): OpenStreetMap extract from Geofabrik (ODbL); EFFIS burnt areas, European
   Commission JRC (CC BY 4.0); administrative boundaries from geoBoundaries (gbOpen, ODbL / CC BY).
 - Pretrained encoder (Phase 5): SSL4EO-S12 ResNet18 MoCo weights via TorchGeo (inference only).
-- Map tiles in the dashboard: © OpenStreetMap contributors; Leaflet (BSD-2).
+- Map tiles in the dashboard: © OpenStreetMap contributors; Esri World Imagery and World Dark Gray Canvas
+  (© Esri and its data providers); Leaflet (BSD-2). Time-lapse: Copernicus Sentinel-2 data.
