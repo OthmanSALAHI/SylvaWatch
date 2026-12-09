@@ -5,7 +5,7 @@ AI Agentique (S9) — Othman SALAHI/Abderrahmane HASSANI, Groupe 2.
 An agentic system that detects forest loss in the Maamora forest from free Sentinel-2
 images as early as possible, estimates its cause and produces geolocated alerts.
 Scope, classes and metrics: [docs/scope.md](docs/scope.md). Steps followed in each phase: [docs/steps.md](docs/steps.md).
-Final report: [docs/final_report.md](docs/final_report.md) (also `.docx` / `.pdf`); results:
+Final report: [docs/report/final_report.pdf](docs/report/final_report.pdf) (LaTeX source in `docs/report/`); results:
 [docs/final_results.md](docs/final_results.md); demo: [docs/demo_script.md](docs/demo_script.md).
 
 ## Quick start (3 commands)
@@ -264,7 +264,7 @@ with `schtasks` (not created for you): [docs/architecture.md](docs/architecture.
 python tools/replay.py --year 2024 --until 2025-09-30 --split test   # images one by one: delays per loss patch
 python tools/plot_replay.py                                          # docs/figures/replay_delays.png
 python tools/make_arch_fig.py                                        # docs/figures/architecture.png
-python tools/export_report.py docs/final_report.md                   # -> docs/final_report.docx + .pdf (MiKTeX)
+cd docs/report; pdflatex final_report.tex; pdflatex final_report.tex  # report PDF (MiKTeX)
 ```
 
 ## 11. Tests and check notebooks

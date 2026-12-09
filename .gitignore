@@ -1,6 +1,13 @@
 # Secrets
 .env
 
+# LaTeX build files of the report
+docs/report/*.aux
+docs/report/*.log
+docs/report/*.lof
+docs/report/*.out
+docs/report/*.toc
+
 # Conda env and package cache kept inside the project
 .conda/
 

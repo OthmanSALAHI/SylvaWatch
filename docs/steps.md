@@ -389,3 +389,8 @@ problems met. Detailed results are in the other documents:
    Figures 3.2, 3.3 and 4.6 (22 pages); the old `dashboard.jpg` is no longer used by the report. The time-lapse
    shows that this 274 ha "fire" alert is a clearing turned into parcels (a small EFFIS fire of 27 Jun 2023 lies
    within 1 km): used in § 5.1.3 as an example of a wrong cause.
+3. **Clean-up of `docs/`:** removed what the new report replaced: the single-file report
+   (`docs/final_report.md/.tex/.pdf/.docx` and its builder `tools/export_report.py`), `slides_outline.md`
+   (replaced by the presentation), `progress.md` (summary already covered by this file) and the old dashboard
+   screenshot `figures/dashboard.jpg`. LaTeX build files of `docs/report/` are now git-ignored. README links point
+   to `docs/report/final_report.pdf`. All of these stay in the git history.
