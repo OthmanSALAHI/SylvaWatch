@@ -123,4 +123,4 @@ Alerts in the database (2,924, 15,808 ha):
   part of them are real losses the annual detector misses, part are short-lived drops (haze, phenology).
 - Data on disk: 6.8 GB in total (under the 8 GB limit); alert database 13 MB, thumbnails 58 MB.
 - The dashboard opened on this database (2,924 alerts, high-priority filter → 244) with no browser error;
-  screenshot `docs/figures/dashboard.jpg`.
+  screenshot `docs/figures/dashboard_detail.jpg` (redesigned dashboard).
