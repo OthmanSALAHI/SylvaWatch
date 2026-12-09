@@ -1,0 +1,24 @@
+<section id="baseline" class="alt" data-transition="fade">
+<svg class="glow" width="1920" height="1080" viewBox="0 0 1920 1080" aria-label="Decorative blue light ribbon"><defs><linearGradient id="g-base" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0A1D6B"/><stop offset=".6" stop-color="#2E6BFF"/><stop offset="1" stop-color="#B5D0FF"/></linearGradient><filter id="fb-base" filterUnits="userSpaceOnUse" x="0" y="0" width="1920" height="1080"><feGaussianBlur stdDeviation="32"/></filter><filter id="fs-base" filterUnits="userSpaceOnUse" x="0" y="0" width="1920" height="1080"><feGaussianBlur stdDeviation="5"/></filter></defs><path d="M1430 -80 C1600 110 1690 230 1990 300" fill="none" stroke="url(#g-base)" stroke-width="150" opacity=".42" filter="url(#fb-base)"/><path d="M1500 -60 C1660 100 1760 200 1990 250" fill="none" stroke="#3B78FF" stroke-width="12" opacity=".55" filter="url(#fs-base)"/><path d="M1560 -50 C1710 90 1800 180 1990 215" fill="none" stroke="#CFE0FF" stroke-width="2" opacity=".65"/><path d="M-90 1010 C190 950 360 1010 520 1150" fill="none" stroke="url(#g-base)" stroke-width="110" opacity=".3" filter="url(#fb-base)"/></svg>
+<p class="kicker in">04 · Detection</p>
+<h2 class="title in" style="--i:1;">Baseline and Why It Fails</h2>
+<div style="display:flex; gap:56px; margin-top:48px;">
+<div style="width:720px; display:flex; flex-direction:column; gap:20px;">
+<div class="frame pop" style="--i:2; width:720px; height:254px;"><img src="/_blob/c009ebbe46dfdbc4edc8915dfcca4775" alt="Good detection: a 163 ha clear-cut in spring 2022 and 2023 images and the NDVI difference map, detection outline matching the Hansen loss" style="width:714px; height:248px; object-fit:contain;"></div>
+<div class="frame pop" style="--i:3; width:720px; height:254px;"><img src="/_blob/e89b5d9af1a399e1b01e59dc5be19d9d" alt="False alarm: a 124 ha detection in open woodland in 2022 and 2023 images, with almost no Hansen loss inside it" style="width:714px; height:248px; object-fit:contain;"></div>
+<p class="cap fade" style="--i:5; margin-top:-8px;">Top: a real 163 ha cut, found. Bottom: a 124 ha false alarm in intact woodland, 2023. Red = detection, yellow = Hansen loss.</p>
+</div>
+<div style="width:888px; display:flex; flex-direction:column; gap:32px;">
+<div class="in" style="--i:3; display:flex; flex-direction:column; gap:8px;"><p class="big-sky">F1 0.18</p><p class="small">Pixel F1 of the plain NDVI difference between two springs, the baseline (P 0.13 · R 0.29).</p></div>
+<div class="in" style="--i:4; display:flex; flex-direction:column; gap:8px;"><p class="big-sky">0.14–0.20</p><p class="small">How much NDVI drops after a clear-cut in Maamora: open canopy, sandy soil. A fixed threshold misses most cuts.</p></div>
+<div class="card in" style="--i:5;"><p class="ch">False alarms: the 2023 drought</p><div class="rule"></div><p class="ct">Intact woodland browns in a dry year. Removing the median change of each 5 km block raises F1 from 0.22 to 0.33.</p></div>
+</div>
+</div>
+<div class="footer"><p class="ft">Early deforestation detection · Maamora forest</p><p class="ft pg"></p></div>
+<aside>Baseline and why it fails. No clicks.
+The obvious method: subtract the spring NDVI of year N from year N−1 and threshold it. On the test blocks it gives a pixel F1 of only 0.18 (precision 0.13, recall 0.29).
+Why? First, a clear-cut in Maamora lowers NDVI by only 0.14 to 0.20: the canopy is open and the soil is light sand, so even the forest is not very green. A textbook threshold of 0.25 finds almost nothing.
+Second, drought: in 2023 whole areas of intact open woodland browned. Bottom figure: a 124 ha detection with almost no real loss inside. If we remove the median change of the forest in each 5 km block, F1 goes from 0.22 to 0.33: most of the false signal is regional, not local.
+Top figure: when the cut is clear, the baseline works: a 163 ha stand, the red detection follows the yellow Hansen loss.
+Test blocks are 5 × 5 km areas never used for any choice of threshold or model.</aside>
+</section>

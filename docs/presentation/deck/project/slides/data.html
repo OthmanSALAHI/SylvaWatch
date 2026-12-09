@@ -1,0 +1,27 @@
+<section id="data" class="alt" data-transition="fade">
+<svg class="glow" width="1920" height="1080" viewBox="0 0 1920 1080" aria-label="Decorative blue light ribbon"><defs><linearGradient id="g-data" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0A1D6B"/><stop offset=".6" stop-color="#2E6BFF"/><stop offset="1" stop-color="#B5D0FF"/></linearGradient><filter id="fb-data" filterUnits="userSpaceOnUse" x="0" y="0" width="1920" height="1080"><feGaussianBlur stdDeviation="32"/></filter><filter id="fs-data" filterUnits="userSpaceOnUse" x="0" y="0" width="1920" height="1080"><feGaussianBlur stdDeviation="5"/></filter></defs><path d="M1430 -80 C1600 110 1690 230 1990 300" fill="none" stroke="url(#g-data)" stroke-width="150" opacity=".42" filter="url(#fb-data)"/><path d="M1500 -60 C1660 100 1760 200 1990 250" fill="none" stroke="#3B78FF" stroke-width="12" opacity=".55" filter="url(#fs-data)"/><path d="M1560 -50 C1710 90 1800 180 1990 215" fill="none" stroke="#CFE0FF" stroke-width="2" opacity=".65"/><path d="M-90 1010 C190 950 360 1010 520 1150" fill="none" stroke="url(#g-data)" stroke-width="110" opacity=".3" filter="url(#fb-data)"/></svg>
+<p class="kicker in">02 · Data</p>
+<h2 class="title in" style="--i:1;">Data and the Same-Season Rule</h2>
+<div style="display:flex; gap:48px; margin-top:48px;">
+<div style="width:960px; display:flex; flex-direction:column; gap:8px;">
+<div style="display:flex; gap:32px; margin-bottom:20px;">
+<div class="in" style="--i:2; width:216px; display:flex; flex-direction:column; gap:8px;"><p class="big-sky n">29</p><p class="small">Sentinel-2 images, about one a month</p></div>
+<div class="in" style="--i:3; width:216px; display:flex; flex-direction:column; gap:8px;"><p class="big-sky">10 m</p><p class="small">pixels, clouds masked</p></div>
+<div class="in" style="--i:4; width:216px; display:flex; flex-direction:column; gap:8px;"><p class="big-sky n">5</p><p class="small">years, 2021 to 2025, April to September</p></div>
+<div class="in" style="--i:5; width:216px; display:flex; flex-direction:column; gap:8px;"><p class="big-sky n">6</p><p class="small">reference datasets</p></div>
+</div>
+<div class="frame pop" style="--i:5; width:960px; height:320px;"><img src="/_blob/819d4449ec082670c40b6070a9fe4aee" alt="Two maps of the Maamora area: the forest mask of 72,718 ha, and the Hansen loss year from 2021 to 2025" style="width:954px; height:314px; object-fit:contain;"></div>
+<p class="cap fade" style="--i:7;">Left: our forest mask (72,718 ha). Right: Hansen loss year 2021–2025, the yearly reference we test against.</p>
+</div>
+<div style="width:656px; display:flex; flex-direction:column; gap:24px;">
+<div class="card in" style="--i:6;"><p class="ch">Same-season rule</p><div class="rule"></div><p class="ct">Always compare April–June of one year with April–June of earlier years, never consecutive images: dry summers and seasonal browning would look like loss.</p></div>
+<div class="ncard in" style="--i:7;"><p class="ch">Key terms</p><p class="ct"><b style="color:#F3F5FA;">NDVI</b> = (NIR − Red) / (NIR + Red): plant greenness, near 0 on bare soil, about 0.8 on dense canopy.</p><p class="ct"><b style="color:#F3F5FA;">Composite</b> = per-pixel median of the clear images of one season: one cloud-free picture per season.</p></div>
+</div>
+</div>
+<div class="footer"><p class="ft">Early deforestation detection · Maamora forest</p><p class="ft pg"></p></div>
+<aside>Data and the same-season rule. No clicks.
+Imagery: Sentinel-2 L2A from the Copernicus Data Space Ecosystem, 2021 to 2025, about one clear image a month from April to September, 29 dates, 10 m pixels. The collector reads only the window of our area over S3 (no full download), harmonises the 2022 radiometric offset and masks clouds with the scene classification layer.
+The six reference datasets: Hansen Global Forest Change v1.13 (annual loss, 30 m), NASA OPERA DIST-ALERT (date of the first disturbance, Landsat plus Sentinel-2, from 2023), ESA WorldCover 2021, OpenStreetMap (forest mask, roads, buildings), EFFIS burnt areas, and geoBoundaries for provinces.
+The key rule of the project: always compare the same season across years. Maamora has a long dry summer: grasses and the cork-oak understorey brown every year, so comparing May with August would flag the whole forest. We compare spring composites of year N−1 and year N.
+Two terms for the rest of the talk: NDVI, the classic greenness index from the near-infrared and red bands; and a composite, the per-pixel median of the clear images of one season.</aside>
+</section>

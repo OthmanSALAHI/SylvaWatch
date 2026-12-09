@@ -1,0 +1,31 @@
+<section id="results" class="alt" data-transition="fade">
+<svg class="glow" width="1920" height="1080" viewBox="0 0 1920 1080" aria-label="Decorative blue light ribbon"><defs><linearGradient id="g-res" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0A1D6B"/><stop offset=".6" stop-color="#2E6BFF"/><stop offset="1" stop-color="#B5D0FF"/></linearGradient><filter id="fb-res" filterUnits="userSpaceOnUse" x="0" y="0" width="1920" height="1080"><feGaussianBlur stdDeviation="32"/></filter><filter id="fs-res" filterUnits="userSpaceOnUse" x="0" y="0" width="1920" height="1080"><feGaussianBlur stdDeviation="5"/></filter></defs><path d="M1430 -80 C1600 110 1690 230 1990 300" fill="none" stroke="url(#g-res)" stroke-width="150" opacity=".42" filter="url(#fb-res)"/><path d="M1500 -60 C1660 100 1760 200 1990 250" fill="none" stroke="#3B78FF" stroke-width="12" opacity=".55" filter="url(#fs-res)"/><path d="M1560 -50 C1710 90 1800 180 1990 215" fill="none" stroke="#CFE0FF" stroke-width="2" opacity=".65"/><path d="M-90 1010 C190 950 360 1010 520 1150" fill="none" stroke="url(#g-res)" stroke-width="110" opacity=".3" filter="url(#fb-res)"/></svg>
+<p class="kicker in">07 · Assessment</p>
+<h2 class="title in" style="--i:1;">Results and Limits</h2>
+<div style="display:flex; gap:48px; margin-top:48px;">
+<div style="width:808px; display:flex; flex-direction:column;">
+<p class="h44 in" style="--i:2; margin-bottom:16px;">What works</p>
+<div class="in" style="--i:3; display:flex; gap:24px; align-items:center; padding:16px 0; border-top:2px solid #1C2B55;"><p class="big-sky" style="width:320px;">0.68</p><p class="small">pixel F1 of the random forest (baseline: 0.18)</p></div>
+<div class="in" style="--i:4; display:flex; gap:24px; align-items:center; padding:16px 0; border-top:2px solid #1C2B55;"><p class="big-sky" style="width:320px;">Day 0</p><p class="small">a cut is flagged on the first clear image that shows it</p></div>
+<div class="in" style="--i:5; display:flex; gap:24px; align-items:center; padding:16px 0; border-top:2px solid #1C2B55;"><p class="big-sky" style="width:320px;">46 min</p><p class="small">full 5-year pipeline on a laptop CPU, 0 failures</p></div>
+<div class="in" style="--i:6; display:flex; gap:24px; align-items:center; padding:16px 0; border-top:2px solid #1C2B55; border-bottom:2px solid #1C2B55;"><p class="big-sky" style="width:320px;">2.6 s</p><p class="small">second run: all 25 steps skipped, nothing redone</p></div>
+</div>
+<div style="width:808px; display:flex; flex-direction:column;">
+<p class="h44 in" style="--i:2; margin-bottom:16px;">Limits</p>
+<div class="fragment" style="display:flex; gap:20px; align-items:center; padding:12px 0; border-top:2px solid #1C2B55;"><p class="pill" style="padding:6px 18px;">1</p><p class="small">Small NDVI drops (thinning, selective cuts) are missed by the early mode.</p></div>
+<div class="fragment" style="display:flex; gap:20px; align-items:center; padding:12px 0; border-top:2px solid #1C2B55;"><p class="pill" style="padding:6px 18px;">2</p><p class="small">No images after September in the archive: 20 of 36 misses in 2025 were cut in October–November.</p></div>
+<div class="fragment" style="display:flex; gap:20px; align-items:center; padding:12px 0; border-top:2px solid #1C2B55;"><p class="pill" style="padding:6px 18px;">3</p><p class="small">No cause labels yet: the cause rules are not checked against ground truth.</p></div>
+<div class="fragment" style="display:flex; gap:20px; align-items:center; padding:12px 0; border-top:2px solid #1C2B55;"><p class="pill" style="padding:6px 18px;">4</p><p class="small">Hansen, our reference, is annual and at 30 m: the scores carry its noise.</p></div>
+<div class="fragment" style="display:flex; gap:20px; align-items:center; padding:12px 0; border-top:2px solid #1C2B55; border-bottom:2px solid #1C2B55;"><p class="pill" style="padding:6px 18px;">5</p><p class="small">The random forest was tested on new places, not on a new year.</p></div>
+</div>
+</div>
+<div class="footer"><p class="ft">Early deforestation detection · Maamora forest</p><p class="ft pg"></p></div>
+<aside>Results and limits. 5 clicks, one per limit.
+What works: the random forest reaches a pixel F1 of 0.68 against 0.18 for the baseline. The early mode flags a cut on the first clear image (median 0 days). The whole pipeline on five years of data runs in 46 minutes on a laptop CPU with no failure, and a second run takes 2.6 seconds because all 25 steps are skipped by their input signatures. In the operational run, 2,924 alerts were produced, and 76 % of the area of the annual alerts had already been flagged early.
+Limits, one per click:
+1. The early mode uses a single-image NDVI drop, so thinning, selective cutting and understorey fires, which lower NDVI by less than 0.15, are missed; the random forest finds part of them later.
+2. Our archive only has April to September images: in 2025, 20 of the 36 missed patches were cut in October or November and can only be seen in spring 2026. An operational system would use all images.
+3. There are no cause labels yet, so the cause rules are checked only on examples and against EFFIS fires.
+4. Hansen is annual and at 30 m and misses some degradation; every score carries that noise.
+5. The random forest was evaluated on new places (spatial test blocks), not on a year it has never seen.</aside>
+</section>
