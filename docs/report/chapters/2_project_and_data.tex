@@ -1,0 +1,96 @@
+\chapter{Project and Data}\label{ch:data}
+
+\section{Project overview}
+The project was carried out in ten phases, each one ending with tests, a results document and a git commit
+(\texttt{docs/steps.md} logs every step).
+
+\begin{center}
+\begin{tabularx}{\linewidth}{p{0.07\linewidth}p{0.30\linewidth}L}
+\toprule
+\textbf{Phase} & \textbf{Topic} & \textbf{Main output} \\
+\midrule
+0 & Scope & AOI, questions, metrics, constraints (\texttt{docs/scope.md}) \\
+1 & Skeleton & conda environment, configuration file, git, test suite \\
+2 & Collecteur-Imagerie & 29 cropped Sentinel-2 images 2021--2025 \\
+3 & Reference data & forest mask, Hansen labels, OPERA DIST, manual points \\
+4 & Baseline detector & composites, dNDVI and z-score, evaluation, early mode \\
+5 & Improved detector & spatial split, drought correction, random forest, embeddings \\
+6 & Classificateur-Cause & context layers, 25 features per polygon, explained rules \\
+7 & Alerteur-Géolocalisé & alert database, priority, e-mail, dashboard \\
+8 & Orchestration & idempotent runner, optional LLM supervisor \\
+9 & Evaluation & replay of 2024--2025, delay, final documents \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Study area}
+\begin{center}
+\begin{tabularx}{\linewidth}{>{\bfseries}p{0.22\linewidth}L}
+\toprule
+\textbf{Item} & \textbf{Value} \\
+\midrule
+Area of interest & lon $-6.80 \rightarrow -5.95$, lat $33.95 \rightarrow 34.36$ ($\approx 78 \times 46$ km) \\
+Processing grid & EPSG:32629 (WGS 84 / UTM 29N), 10 m pixels, the same grid for every layer \\
+Forest mask & (Hansen tree cover $\geq 25\,\%$ or WorldCover tree / shrub) inside the OSM forest domain,
+              minus loss before 2021: \textbf{72,718 ha} \\
+Seasons & spring = April--June (green), dry = July--September \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Sentinel-2 imagery (Collecteur-Imagerie)}
+The images are Sentinel-2 Level-2A (surface reflectance) from the Copernicus Data Space Ecosystem. The
+collector agent makes them clean and comparable:
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{Search} the STAC catalogue over the AOI with a cloud filter ($\leq 30\,\%$).
+  \item \textbf{Select tiles}: one date may need several MGRS tiles (the AOI spans two UTM zones); duplicates
+        from re-processing are removed.
+  \item \textbf{Read only the AOI window} of each band directly on the S3 storage (HTTP range requests), instead
+        of downloading whole 110 km tiles; 20 m bands and zone-30 tiles are warped to the common 10 m grid.
+  \item \textbf{Harmonise}: since processing baseline 04.00 (2022) an offset of $-1000$ is added to the stored
+        values; it is removed so that all years are comparable.
+  \item \textbf{Mask} clouds and shadows with the SCL band (classes 0, 1, 3, 8, 9, 10 become no-data).
+  \item \textbf{Write} one Cloud-Optimised GeoTIFF per date (B02, B03, B04, B08, B11, B12, SCL) and
+        \textbf{index} it in \texttt{data/index.csv}, so a date is never downloaded twice.
+\end{enumerate}
+Result: \textbf{29 dates} (best image per month, April--September, 2021--2025), 6.3 GB.
+
+\fig{composites_spring_dry.png}{Seasonal median composites on a zoom of the AOI: spring (top) and dry season (bottom) of 2023 and 2024, and the NDVI drop between the two years (right).}
+
+\section{Reference data}
+\begin{center}
+\begin{tabularx}{\linewidth}{p{0.26\linewidth}LL}
+\toprule
+\textbf{Source} & \textbf{Content} & \textbf{Use} \\
+\midrule
+Hansen GFC v1.13 \cite{hansen2013} & year of loss per 30 m pixel, 2001--2025 & main loss reference: 231 / 2,947 /
+4,421 / 1,900 / 870 ha in the mask in 2021--2025 \\
+NASA OPERA DIST \cite{opera_dist} & first disturbance date (Landsat + Sentinel-2), annual summary of DIST-ALERT & date reference
+(2023--2025) \\
+ESA WorldCover 2021 \cite{zanaga2022} & land cover at 10 m & forest mask, crops, built-up \\
+Manual points & 150 points (75 in Hansen loss, 75 outside) & visual check, labelled blind \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\fig{ref_forest_mask_loss.png}{Final forest mask (72,718 ha, left) and Hansen loss year 2021--2025 inside it (right).}
+\fig{ref_dist_vs_hansen_2023.png}{OPERA DIST 2023: first detection date inside the forest mask (left), compared with Hansen loss 2023 (right).}
+
+\section{Context data}
+The cause classifier needs to know what surrounds each loss. All layers are cropped to the AOI:
+\begin{itemize}[leftmargin=*]
+  \item \textbf{OpenStreetMap} (Geofabrik extract): roads, buildings, built-up and farm land use;
+  \item \textbf{EFFIS} burnt areas \cite{effis2012}: fire perimeters with dates;
+  \item \textbf{geoBoundaries} \cite{runfola2020}: provinces and regions, to name the place of each alert;
+  \item an \textbf{approximate plantation mask}: stands already clear-cut in 2001--2020 inside the forest are
+        likely managed plantations.
+\end{itemize}
+
+\section{The same-season rule}
+The NDVI of the forest falls every summer. Comparing two consecutive images of different seasons would mix this
+normal cycle with real loss. Every comparison of the project is therefore made between \textbf{the same season of
+different years}: spring of year $N-1$ against spring of year $N$, or a new image against the same period of the
+earlier years.
+
+\fig{ndvi_by_class_2021.png}{NDVI of the 2021 spring (left) and dry-season (right) composites by WorldCover
+class: every class is lower in the dry season, so a spring image must never be compared with a summer image.}

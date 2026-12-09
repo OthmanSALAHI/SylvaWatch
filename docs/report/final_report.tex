@@ -1,0 +1,185 @@
+\documentclass[11pt,a4paper]{report}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{caption}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{enumitem}
+\usepackage{tabularx}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{setspace}
+\graphicspath{{../figures/}{figures/}{./}}
+
+\geometry{margin=2cm}
+\setstretch{0.94}
+\setlist{nosep}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    citecolor=black,
+    urlcolor=blue
+}
+
+% ─── Python code style ────────────────────────────────────────────────────────
+\lstdefinestyle{pythonStyle}{
+    language=Python,
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{blue!70!black}\bfseries,
+    stringstyle=\color{green!40!black},
+    commentstyle=\color{gray}\itshape,
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    stepnumber=1,
+    numbersep=8pt,
+    frame=single,
+    breaklines=true,
+    tabsize=4,
+    captionpos=b,
+    showstringspaces=false
+}
+
+% ─── JSON / shell style ───────────────────────────────────────────────────────
+\lstdefinestyle{jsonStyle}{
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{blue!70!black},
+    stringstyle=\color{green!40!black},
+    morestring=[b]",
+    frame=single,
+    breaklines=true,
+    tabsize=2,
+    captionpos=b,
+    showstringspaces=false
+}
+
+% ─── Colour definitions ───────────────────────────────────────────────────────
+\definecolor{droughtRed}{RGB}{220,38,38}
+\definecolor{normalGreen}{RGB}{34,197,94}
+\definecolor{accentBlue}{RGB}{59,130,246}
+\definecolor{sectionGray}{RGB}{71,85,105}
+\definecolor{chapterBlue}{RGB}{0,45,105}
+
+\setlength{\headheight}{15pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textcolor{chapterBlue}{\textbf{AI Agentique}}}
+\fancyhead[R]{\textcolor{chapterBlue}{\textbf{2026--2027}}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0.5pt}
+
+\fancypagestyle{plain}{
+    \fancyhf{}
+    \fancyhead[L]{\textcolor{chapterBlue}{\textbf{AI Agentique}}}
+    \fancyhead[R]{\textcolor{chapterBlue}{\textbf{2026--2027}}}
+    \fancyfoot[C]{\thepage}
+    \renewcommand{\headrulewidth}{0.5pt}
+    \renewcommand{\footrulewidth}{0.5pt}
+}
+
+\titleclass{\chapter}{straight}
+\titleformat{\chapter}[display]
+  {\normalfont\huge\bfseries}
+  {\color{chapterBlue}\chaptertitlename\ \thechapter}
+  {10pt}
+  {\Huge\bfseries}
+\titlespacing*{\chapter}{0pt}{-10pt}{20pt}
+\titlespacing*{\section}{0pt}{8pt}{5pt}
+
+% small helpers
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcommand{\fig}[3][0.95]{%
+  \begin{figure}[H]\centering
+  \includegraphics[width=#1\linewidth,height=0.40\textheight,keepaspectratio]{#2}
+  \caption{#3}\end{figure}}
+
+\begin{document}
+
+% ══════════════════════════════════════════════════════════════════════════════
+%  TITLE PAGE
+% ══════════════════════════════════════════════════════════════════════════════
+\begin{titlepage}
+    \centering
+    \vspace*{0.5cm}
+
+    \IfFileExists{logo_university.png}{%
+        \includegraphics[width=0.42\textwidth]{logo_university.png}\\[1cm]
+    }{%
+        \vspace*{2cm}
+    }
+
+    {\Large \textbf{Faculté des Sciences Ben M'Sik}}\\[0.3cm]
+    {\large Université Hassan II de Casablanca}\\[2cm]
+
+    {\Huge \textbf{Academic Project Report}}\\[0.4cm]
+    {\LARGE Excellence Master Artificial Intelligence}\\[1.5cm]
+
+    \rule{0.85\textwidth}{0.5pt}\\[0.4cm]
+    {\Large \textbf{Early Detection of Deforestation by Remote Sensing\\[0.2cm]
+    in the Maamora Forest (Morocco)}}\\[0.3cm]
+    {\large \textit{An agentic system from Sentinel-2 images to geolocated alerts}}\\[0.4cm]
+    \rule{0.85\textwidth}{0.5pt}
+
+    \vfill
+
+    \begin{tabular}{l@{\hskip 6cm}l}
+        \textbf{Prepared by}  & \textbf{Supervisor}       \\[0.3cm]
+        Othman Salahi         & Pr. Chemlal Yman          \\
+        Groupe 2              &                           \\
+    \end{tabular}
+
+    \vfill
+
+     \begin{center}
+        \normalsize{Course:} AI Agentique\\[0.3cm]
+        \normalsize{Academic year:} 2026--2027
+    \end{center}
+
+\end{titlepage}
+
+\pagenumbering{arabic}
+\tableofcontents
+\clearpage
+\listoffigures
+\newpage
+
+\input{chapters/0_abstract}
+
+\clearpage
+\input{chapters/0_abbreviations}
+
+\clearpage
+\input{chapters/1_context_and_objectives}
+
+\vspace*{1.4cm}
+
+\input{chapters/2_project_and_data}
+
+\vspace*{1.4cm}
+
+\input{chapters/3_methodology_and_architecture}
+
+\vspace*{1.4cm}
+
+\input{chapters/4_evaluation_and_results}
+
+\clearpage
+
+\input{chapters/5_discussion_limitations_conclusion}
+
+\clearpage
+
+\input{chapters/12_bibliographie}
+
+
+\end{document}

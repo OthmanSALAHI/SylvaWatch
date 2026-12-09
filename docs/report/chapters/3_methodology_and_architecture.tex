@@ -1,0 +1,189 @@
+\chapter{Methodology and Agentic Architecture}\label{ch:method}
+
+\section{Architecture overview}
+The system has four agents, one deterministic runner and one optional LLM supervisor. The agents
+\textbf{never call each other}: each one reads what the previous one wrote to shared storage (files in
+\texttt{data/} and one SQLite database) and has its own command line. Any step can therefore be re-run, tested or
+replaced alone.
+
+\fig{architecture.png}{Architecture: four agents chained by a deterministic runner, shared storage, dashboard and
+optional supervisor.}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{p{0.31\linewidth}LL}
+\toprule
+\textbf{Agent (files)} & \textbf{Reads} & \textbf{Writes} \\
+\midrule
+\textbf{Collecteur-Imagerie} (\texttt{collector.py}) & Copernicus STAC + S3 & one cropped COG per date,
+\texttt{index.csv} (date, cloud \%, valid \%, status) \\
+\textbf{Détecteur-Changement} (\texttt{detector.py}, \texttt{improved.py}, \texttt{rf.py}, \texttt{embedding.py})
+& images, seasonal composites, forest mask & polygons in \texttt{detections.gpkg} (layers \texttt{detections} and
+\texttt{early}) \\
+\textbf{Classificateur-Cause} (\texttt{context.py}, \texttt{features.py}, \texttt{classifier.py}) & polygons,
+composites $N-1$ / $N$ / $N+1$, context layers & 25 features per polygon, cause, confidence, reason \\
+\textbf{Alerteur-Géolocalisé} (\texttt{alerter.py}, \texttt{db.py}, \texttt{dashboard/}) & polygons with causes,
+early polygons & \texttt{alerts.sqlite} (alerts + history), thumbnails, GeoJSON / CSV, e-mail \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Orchestration: a deterministic, idempotent runner}
+The runner (\texttt{orchestrator/pipeline.py}) is plain Python, with no workflow engine. It runs the chain
+\emph{collect $\rightarrow$ composites $\rightarrow$ early mode $\rightarrow$ annual detection $\rightarrow$ causes
+$\rightarrow$ alerts $\rightarrow$ export and e-mail}. Each step:
+\begin{itemize}[leftmargin=*]
+  \item is \textbf{retried} with a doubling delay if it fails (network errors on the Copernicus storage);
+  \item is \textbf{timed and logged} in \texttt{data/logs/};
+  \item has a \textbf{signature}: a hash of the image dates and settings its product was built from, stored in
+        \texttt{data/state.json}. A step whose signature did not change is skipped.
+\end{itemize}
+
+\begin{lstlisting}[style=pythonStyle,caption={Signature of a product: a short, stable hash of its inputs (\texttt{orchestrator/pipeline.py}).}]
+def signature(*parts: Any) -> str:
+    """Short stable hash of JSON-serialisable inputs."""
+    blob = json.dumps(parts, sort_keys=True, default=str).encode("utf-8")
+    return hashlib.sha1(blob).hexdigest()[:12]
+\end{lstlisting}
+
+So a second run in a row does nothing, and with \texttt{-{}-incremental} a new image only redoes what it changes.
+
+\section{The LLM supervisor (optional)}
+The supervisor (\texttt{orchestrator/supervisor.py}, option \texttt{-{}-agent}) uses an LLM through Groq
+(OpenAI-compatible API with tool calls). It does only three \textbf{advisory} tasks:
+\begin{enumerate}[leftmargin=*]
+  \item decide whether a borderline image (30--60\,\% clear) is worth using now or whether to wait for the next one;
+  \item write a short French summary of each high-priority alert; it reads the fields through a
+        \texttt{get\_alert} tool, and every number in its text must exist in those fields, otherwise a template
+        is used;
+  \item write a short run report.
+\end{enumerate}
+It \textbf{never changes} a detection, a cause or a priority, and without an API key the system uses the rules and
+templates. This keeps the measurable part deterministic and puts the LLM where language helps.
+
+\section{Change detection (Détecteur-Changement)}
+\subsection{Spectral indices and composites}
+With reflectances of bands B04 (red), B08 (near infrared), B11 and B12 (SWIR):
+\[
+\text{NDVI} = \frac{B08 - B04}{B08 + B04},\qquad
+\text{NBR} = \frac{B08 - B12}{B08 + B12},\qquad
+\text{NDMI} = \frac{B08 - B11}{B08 + B11}
+\]
+NDVI measures greenness \cite{tucker1979}, NBR is sensitive to burnt and cleared surfaces \cite{key2006}, and NDMI
+to canopy moisture \cite{gao1996}. For each year and season, a \textbf{per-pixel median composite} of the clear
+images gives one cloud-free image.
+
+\subsection{Baseline methods (Phase 4)}
+\begin{itemize}[leftmargin=*]
+  \item \textbf{dNDVI}: $\text{NDVI}_{N-1} - \text{NDVI}_N > t$ for the same season.
+  \item \textbf{z-score}: each pixel is compared with its own history,
+        \[ z = \frac{x_N - \overline{x}_{\text{earlier years}}}{\max(\sigma_{\text{earlier years}},\,0.03)} \]
+        for NDVI and NBR; loss if both $z < -t$.
+  \item \textbf{Clean-up}: $3\times3$ morphological opening, patches $< 0.5$ ha removed, polygons with mean
+        statistics.
+\end{itemize}
+
+\subsection{Improved methods (Phase 5), CPU only}
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Spatial split}: the AOI is cut into $5\times5$ km blocks (109 with $\geq 100$ ha of forest),
+        dealt into train (40\,\%), validation (30\,\%) and test (30\,\%) with similar loss. Train is used only to
+        fit the random forest, every threshold is chosen on validation, and the test blocks are used once.
+  \item \textbf{Drought correction (\texttt{multi})}: the median drop of the forest in the same year (per 5 km
+        block) is subtracted, the NDVI, NBR and NDMI drops are divided by a robust spread ($1.4826 \times
+        \text{MAD}$), and a pixel is flagged when 2 of the 3 indices pass the threshold.
+  \item \textbf{Random forest (\texttt{rf})} \cite{breiman2001,pedregosa2011}: 26 per-pixel features from the
+        two same-season composites (bands and indices of both years, raw and drought-corrected drops, z-scores),
+        200 trees, balanced sample of 300,000 train pixels, label = Hansen loss of $N-1$ or $N$. Training takes
+        \textbf{117 s on the CPU}. It predicts $P(\text{loss})$, used as the change score (threshold 0.7).
+  \item \textbf{Pretrained embeddings (\texttt{embed})}: SSL4EO-S12 ResNet18 \cite{wang2023ssl4eo} from
+        TorchGeo \cite{stewart2022torchgeo}, \textbf{inference only}; the score is the cosine distance between
+        the feature maps of $N-1$ and $N$.
+\end{itemize}
+
+\subsection{Early single-image mode}
+The annual method needs the composite of a whole season. To be early, each \textbf{new image} is compared with the
+mean NDVI of the earlier years' composites \textbf{of the same season}. Pixels whose drop exceeds 0.15 form a
+\emph{candidate}; a candidate flagged again on a later image within 45 days is \emph{confirmed}; otherwise it
+expires. The first and the confirmation dates are stored.
+
+\begin{lstlisting}[style=pythonStyle,caption={Early-detection state machine, one call per new image (\texttt{agents/detector.py}).}]
+def update_alert_state(first, confirmed, flags, day, confirm_days=30):
+    pending = (first > 0) & (confirmed == 0)
+    expired = pending & (day - first > confirm_days)  # too old
+    first[expired] = 0
+    pending &= ~expired
+    conf_now = pending & flags & (day > first)  # 2nd flag
+    confirmed[conf_now] = day
+    new = flags & (first == 0)                  # 1st flag
+    first[new] = day
+\end{lstlisting}
+The pipeline calls it with \texttt{confirm\_days = 45}, chosen in the replay (Section~\ref{sec:delay}).
+
+\section{Cause classification (Classificateur-Cause)}
+For each polygon, \texttt{features.py} computes 25 features:
+\begin{center}\small
+\begin{tabularx}{\linewidth}{p{0.18\linewidth}L}
+\toprule
+\textbf{Family} & \textbf{Features} \\
+\midrule
+Spectral & drops of NDVI, NBR, NDMI; after the loss: NDBI (built-up) \cite{zha2003}, bare-soil index (BSI) \\
+Shape & area, compactness $4\pi A/P^2$, rectangularity, elongation (fields and compartments are rectangular) \\
+Context & distance to crops, buildings and roads; EFFIS burnt area near and overlapping; plantation share; province \\
+Trajectory & regrowth one year later, crop-like seasonality, dry-season NDVI of the year before \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Each class (plantation harvest, fire, agriculture, urban / infrastructure, degradation / other) has weighted
+criteria, some required. The evidence of a class is
+\[
+\text{evidence} = \frac{\sum \text{weights met}}{\sum \text{weights tested}} \times
+\left(0.5 + 0.5\,\frac{\sum \text{weights tested}}{\sum \text{all weights}}\right)
+\]
+so missing data (for example no image one year later) lowers the confidence instead of counting as ``no''. The
+class with the highest evidence wins if one of its required criteria is met; a close second class lowers the
+confidence; below 0.5 the cause is \emph{unknown}. Every decision comes with \textbf{one sentence built from the
+criteria that were met} (\texttt{cause\_reason}). A random forest on the same features is ready, to be used once at
+least 80 polygons are labelled with the provided tool.
+
+\section{Alerts (Alerteur-Géolocalisé)}
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Deduplication}: a new polygon that overlaps an existing alert (IoU $\geq 0.3$ or $\geq 50\,\%$ of
+        the smaller one, within about 13 months) updates it instead of creating a new one. An early alert is
+        created first; the annual detection of the same cut merges into it, keeping the early date and bringing
+        the cause.
+  \item \textbf{Detection confidence}: strength of the drop above the threshold, size, and agreement of NBR.
+  \item \textbf{Priority}: points for area (1 / 5 / 20 ha), confidence (0.6 / 0.8) and cause (fire and urban 3,
+        agriculture 2, plantation harvest 0); high $\geq 5$ points, medium $\geq 3$.
+  \item \textbf{Level}: \emph{alert} (sent by e-mail) or \emph{candidate} (dashboard only).
+  \item \textbf{Database}: SQLite, one row per alert with WKT geometry, and a history table. Status life cycle:
+        new $\rightarrow$ confirmed $\rightarrow$ sent $\rightarrow$ resolved, or false alarm (which can be
+        re-opened).
+  \item \textbf{Outputs}: GeoJSON and CSV exports, before / after thumbnails, HTML e-mail (dry run by default; real
+        sending only with \texttt{-{}-send} and SMTP settings in \texttt{.env}).
+\end{itemize}
+
+\section{Dashboard}
+\texttt{dashboard/app.py} is a local web server (Python standard library) and \texttt{index.html} a Leaflet map:
+\begin{itemize}[leftmargin=*]
+  \item a \textbf{filter studio}: presets (high priority, fires, caught early, large, last 12 months, to review),
+        cause, province, status, priority, origin, level, feedback, area and confidence ranges with histograms,
+        and live counts;
+  \item key figures (alerts, area lost, high priority, caught early) and a \textbf{timeline} by month, which can be
+        played in 10-day steps;
+  \item a \textbf{Sentinel-2 time-lapse} at 10 m: while the timeline plays, the satellite image of each date is
+        shown, so the land change is visible;
+  \item an alert panel with the cause reason, the before / after image, and \textbf{feedback buttons} (real alert /
+        false alarm) that write to the database history.
+\end{itemize}
+
+\section{Reproducibility}
+All parameters are in \texttt{config.yaml}; the environment is \texttt{environment.yml} (conda). The test suite has
+\textbf{114 tests} (\texttt{pytest}), one file per phase.
+
+\begin{lstlisting}[style=jsonStyle,caption={Main commands.}]
+conda activate .\.conda\deforest
+python -m orchestrator.pipeline --incremental    # whole chain, new images only
+python dashboard/app.py                          # http://localhost:8501
+python -m pytest -q                              # 114 tests
+python tools/replay.py --year 2024 --until 2025-09-30 --split test
+\end{lstlisting}

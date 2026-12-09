@@ -1,0 +1,179 @@
+\chapter{Evaluation and Results}\label{ch:results}
+
+\section{Evaluation protocol}
+All numbers below are computed on the \textbf{test blocks}, which were never used for any choice, unless written
+otherwise.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{p{0.2\linewidth}LL}
+\toprule
+\textbf{Question} & \textbf{Data} & \textbf{Metric} \\
+\midrule
+Annual detection quality & spring composites 2023--2025 & pixel and object precision, recall, F1 against Hansen
+loss of $N-1$ or $N$ (a spring-to-spring comparison covers July $N-1$ $\rightarrow$ June $N$) \\
+Early detection and delay & 2024 and 2025 images replayed one by one, in date order & per Hansen patch
+$\geq 0.5$ ha: first clear image after the cut, first flag, confirmation, date the annual method sees it, OPERA
+DIST date \\
+Cause & 2,016 polygons 2022--2025 & distribution, agreement with EFFIS fires, inspection of 2 examples per class
+(no labels yet) \\
+Operation & full pipeline on the real archive & step times, idempotence, alert counts \\
+\bottomrule
+\end{tabularx}
+\end{center}
+With $TP$, $FP$, $FN$ the true positives, false positives and false negatives:
+\[
+P = \frac{TP}{TP+FP},\qquad R = \frac{TP}{TP+FN},\qquad F1 = \frac{2PR}{P+R}
+\]
+
+\section{Annual detection}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{p{0.27\linewidth}*{6}{>{\centering\arraybackslash}X}}
+\toprule
+\textbf{Method} & \textbf{Thresh. (val)} & \textbf{Pixel P} & \textbf{Pixel R} & \textbf{Pixel F1} &
+\textbf{Object F1} & \textbf{Flagged (ha)} \\
+\midrule
+dNDVI & 0.10 & 0.13 & 0.29 & 0.18 & 0.19 & 9,746 \\
+z-score (NDVI + NBR) & 1.5 & 0.35 & 0.38 & 0.36 & 0.36 & 4,890 \\
+multi, drought-corrected & 1.5 & 0.42 & 0.33 & 0.37 & 0.32 & 3,599 \\
+embeddings (SSL4EO) & 0.20 & 0.38 & 0.44 & 0.41 & 0.41 & 5,280 \\
+\textbf{random forest} & \textbf{0.7} & \textbf{0.72} & \textbf{0.64} & \textbf{0.68} & \textbf{0.65} & 4,034 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\fig[0.7]{compare_pr_spring.png}{Precision--recall of all methods on the test blocks; stars = threshold chosen on
+validation.}
+
+\begin{itemize}[leftmargin=*]
+  \item The usual rule dNDVI $> 0.25$ finds only 5\,\% of the loss here: in Maamora a clear-cut lowers NDVI by only
+        0.14--0.20 (open canopy, sandy soil).
+  \item Most false alarms of the simple methods come from the \textbf{2023 drought}: intact woodland is browner.
+        Subtracting the median change of the forest per 5 km block raises the validation F1 from 0.22 to 0.33.
+  \item The random forest relies on NBR and moisture more than on NDVI: its most useful features are the NBR
+        z-score, the drought-corrected NBR drop, the NDVI z-score and the moisture index of the year before.
+  \item The random forest also flags land that was \textbf{already bare} in $N-1$ (in 2024, 608 of its 833
+        polygons). A polygon only becomes an alert if its mean NDVI or NBR dropped by at least 0.05 (new-drop
+        gate); this raises the precision against year-$N$ loss from 0.25 to 0.34.
+\end{itemize}
+
+\fig{case_good_2.png}{Good detection: a plantation block cleared in 2023 (spring 2022, spring 2023, NDVI drop; red = detection, yellow dashed = Hansen loss).}
+
+\section{How early? Replay of 2024 and 2025}\label{sec:delay}
+The images of 2024 and 2025 are given to the system one by one, in date order, as in operation. For each Hansen loss
+patch the dates of the first flag and of the confirmation are compared with the first clear image after the cut,
+with the annual method and with OPERA DIST.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{p{0.46\linewidth}LL}
+\toprule
+\textbf{Median over the patches found early (threshold 0.15, 45 days)} & \textbf{2024 (38 / 100 patches)} &
+\textbf{2025 (43 / 79 patches)} \\
+\midrule
+first clear image after the cut $\rightarrow$ first flag & \textbf{0 days} (79\,\% at the first image) &
+\textbf{0 days} (93\,\%) \\
+first clear image $\rightarrow$ confirmation & 35 days & 35 days \\
+\textbf{gain over the annual composite method} (RF) & \textbf{70 days} & \textbf{35 days} \\
+gain over an annual map (end of year $N$, lower bound) & $\geq 182$ days & $\geq 220$ days \\
+delay after OPERA DIST ($-$ = before) & $+40$ days & \textbf{$-$14 days} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\fig{replay_delays.png}{(a) Share of Hansen loss patches found by the early mode for three thresholds and by the
+annual random forest; (b) per patch, days gained over the annual method and delay after OPERA DIST.}
+
+\textbf{Answer to the main question.} When a clear Sentinel-2 image shows a cut, the system flags it \textbf{on
+that image} (median 0 days), confirms it on the next image ($\approx 35$ days with one image a month), and is
+\textbf{1 to 2.5 months ahead} of the annual composite method and at least half a year ahead of an annual map such as
+Hansen. Compared with OPERA DIST, which uses many more images, it is about as fast.
+
+\textbf{Threshold choice.} The single-image threshold sets the trade-off between finding cuts and opening false
+candidates:
+\begin{center}\small
+\begin{tabularx}{\linewidth}{p{0.24\linewidth}*{4}{>{\centering\arraybackslash}X}}
+\toprule
+\textbf{Threshold (confirmation)} & \textbf{Patches found 2024} & \textbf{Patches found 2025} &
+\textbf{Alerts on real loss} & \textbf{Peak open candidates} \\
+\midrule
+0.25, 30 d (Phase 4) & 16\,\% & 20\,\% & 51\,\% / 60\,\% & 89 \\
+\textbf{0.15, 45 d (chosen)} & \textbf{38\,\%} & \textbf{54\,\%} & 60\,\% / 66\,\% & 553 \\
+0.10, 30 d & 73\,\% & 80\,\% & 66\,\% / 58\,\% & 1,471 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+At 0.10 one hazy image (June 2025) opens about 1,400 candidates at once; 0.15 is the compromise. The confirmation
+window was raised from 30 to 45 days because the archive has about one image a month (confirmed patches went from
+14 to 27 of 38 in 2024, and from 4 to 33 of 43 in 2025). Among the patches cut before the last image of the year,
+early mode and annual random forest together find \textbf{85\,\%} (2024) and \textbf{94\,\%} (2025).
+
+\section{Causes}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{p{0.26\linewidth}*{4}{>{\centering\arraybackslash}X}}
+\toprule
+\textbf{Cause} & \textbf{Polygons} & \textbf{Area (ha)} & \textbf{Share of area} & \textbf{Mean confidence} \\
+\midrule
+plantation harvest & 336 & 2,580 & 19\,\% & 0.64 \\
+fire & 18 & 639 & 5\,\% & 0.68 \\
+agriculture & 43 & 70 & 0.5\,\% & 0.63 \\
+urban / infrastructure & 125 & 651 & 5\,\% & 0.73 \\
+degradation / other & 1,226 & 6,944 & 52\,\% & 0.71 \\
+unknown & 268 & 2,525 & 19\,\% & 0.41 \\
+\midrule
+\textbf{total} & \textbf{2,016} & \textbf{13,408} & 100\,\% & \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\fig{cause_map.png}{Detections 2022--2025 by likely cause.}
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{2023 is the harvest year} (204 polygons, 1,851 ha), consistent with Hansen, where 2023 has the most
+        loss.
+  \item \textbf{Fires}: 7 of the 11 EFFIS fires inside the forest touch a detection, and \textbf{all 7 are
+        classified as fire}.
+  \item \textbf{Most polygons are small partial losses} in open woodland (median 1.3 ha, NDVI drop 0.15): thinning,
+        dieback, selective cutting. Without labels they stay \emph{degradation / other}.
+  \item In 12 example images (2 per class), 10 look right and 2 are wrong, both harvests of medium-density stands.
+\end{itemize}
+
+\fig{cause_examples_plantation_harvest.png}{Plantation harvest examples: before ($N-1$ spring), after ($N$ spring),
+one year later (dry season).}
+
+\section{Operational run}
+The whole pipeline was run on the real archive from an empty alert database:
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{p{0.32\linewidth}>{\centering\arraybackslash}p{0.12\linewidth}L}
+\toprule
+\textbf{Step (2022--2025)} & \textbf{Time} & \textbf{Output} \\
+\midrule
+composites (spring, 2021--2025) & 0 s & existing files adopted (same image dates) \\
+early mode & 849 s & 2,429 candidates, 2,118 confirmed $\rightarrow$ 1,801 alerts created, 317 merged \\
+annual detection (RF) & 597 s & 2,924 polygons, 18,171 ha \\
+causes (new-drop gate, rules) & 665 s & 2,016 polygons \\
+alerts (dedup, priority, thumbnails) & 647 s & 1,123 created, 893 merged into existing alerts \\
+export + e-mail (dry run) & 3 s & GeoJSON + CSV, HTML e-mail with the 25 most recent high-priority alerts \\
+\midrule
+\textbf{total} & \textbf{46 min} & 0 failed steps \\
+\textbf{second run in a row} & \textbf{2.6 s} & all 25 steps skipped, database unchanged \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{L>{\centering\arraybackslash}p{0.14\linewidth}>{\centering\arraybackslash}p{0.14\linewidth}}
+\toprule
+\textbf{Origin of the alert} & \textbf{Alerts} & \textbf{Area (ha)} \\
+\midrule
+early flag, later confirmed by the annual detector & 749 & 10,089 \\
+annual detector only & 1,084 & 3,191 \\
+early flag only (cause \emph{unknown}) & 1,091 & 2,528 \\
+\textbf{total} & \textbf{2,924} & \textbf{15,808} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\textbf{76\,\% of the area} of the annual alerts had already been flagged by the early mode, in line with the replay.
+244 alerts are high priority (8,495 ha), 526 medium and 2,154 low.
+
+\fig[0.75]{dashboard.jpg}{Dashboard on the real database (first version, before the redesign): high-priority filter
+and a fire alert found early and confirmed by the annual detector, with its cause reason and before / after images.}

@@ -1,0 +1,80 @@
+\chapter{Discussion, Limitations and Conclusion}\label{ch:discussion}
+
+\section{Error analysis}
+\subsection{False alarms}
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{Drought browning} (2023): whole areas of intact open woodland look browner in a dry year. The
+        per-block drought correction and, in the random forest, the moisture and SWIR features reduce it.
+  \item \textbf{Single bad images}: the 29 June 2025 image opens 525 candidates at threshold 0.15 (haze,
+        phenology). Most are never confirmed and expire, but they appear on the dashboard as candidates. An
+        image-quality check before the early mode (the supervisor's image decision) would remove most of them.
+  \item \textbf{Land already bare in $N-1$} flagged by the random forest: kept out of causes and alerts by the
+        new-drop gate.
+\end{enumerate}
+
+\fig{case_false_alarm_1.png}{False alarm: intact open woodland, browner in the 2023 drought (spring 2022, spring 2023, NDVI drop).}
+
+\subsection{Missed loss}
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{Cuts after the last image of the season}: the archive has no image after September, so cuts made in
+        October--November are only seen the next spring (in 2025, 20 of the 36 missed patches).
+  \item \textbf{Small NDVI drops}: thinning, selective cutting, understorey fires and cuts in open woodland lower
+        NDVI by less than 0.15; the random forest finds part of them later from SWIR and NBR.
+  \item \textbf{Small patches}, at the limit of the 0.5 ha minimum and of Hansen's 30 m pixels.
+\end{enumerate}
+
+\subsection{Wrong causes}
+Medium-density plantation compartments cut in the latest year have neither a dense canopy before nor regrowth
+after (no later image yet), so they end up \emph{unknown}, or \emph{urban} when a village is within 150 m. A large
+clearing within 1 km of a small fire can be called fire (salvage cut). Labelling about 100 polygons and training
+the cause random forest is the way to measure and fix this.
+
+\subsection{Reference limits}
+Hansen is annual, at 30 m, and misses gradual degradation; its year is the year the loss was mapped. OPERA DIST
+exists only from 2023 and also flags drought stress. The forest mask excludes stands cut before 2021. All metrics
+include this noise.
+
+\section{Discussion of the agentic design}
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Decomposition.} The task is split into four agents with clear inputs and outputs, as in the
+        catalogue subject. Because they communicate only through shared storage, each one was developed, tested
+        and evaluated alone, and the runner can restart any step.
+  \item \textbf{Where the LLM is used.} Detection, causes and priorities must be measurable and repeatable, so they
+        are code and transparent rules. The LLM is placed on the low-autonomy side of the spectrum: it advises on
+        borderline images and writes texts, under a check that every number it writes comes from the database.
+  \item \textbf{Human in the loop.} No real e-mail and no scheduled task without the user's agreement; the
+        dashboard's feedback buttons store the user's judgement, which is the starting point of the labels for
+        the cause model.
+  \item \textbf{Idempotence.} Signatures make the system safe to run every week: only new images cause work.
+\end{itemize}
+
+\section{Limitations}
+\begin{itemize}[leftmargin=*]
+  \item One image a month, April--September only (to keep the data small). With every clear image (every 5 days)
+        the confirmation delay would fall from $\approx 35$ days to $\approx 5$--10 days, and autumn cuts would be
+        seen in autumn.
+  \item The random forest was tested on new places, not on a new year with a different climate; it should be
+        retrained each year with the new Hansen loss.
+  \item No cause labels yet, so the cause accuracy is not measured.
+  \item Fire evidence relies on EFFIS (no NASA FIRMS key); small fires may be missed.
+  \item The LLM supervisor was tested with a scripted client; without a Groq key the system uses rules and
+        templates.
+\end{itemize}
+
+\section{Conclusion}
+The system detects forest loss in Maamora from free Sentinel-2 images on a laptop CPU. A random forest on
+same-season composites almost doubles the F1 of the z-score baseline (\textbf{0.68} against 0.36), and the
+single-image early mode flags a cut \textbf{on the first clear image that shows it}, one to two and a half months
+before the annual method and months before an annual map, at the cost of finding only part of the patches. Each
+alert says what, where, when, the likely cause and why, and is stored, shown on the dashboard, exported and (with
+the user's agreement) e-mailed. Four agents chained by a deterministic, idempotent runner make the whole chain
+reproducible: 46 minutes for five years, 2.6 seconds when nothing is new.
+
+\section{Perspectives}
+\begin{enumerate}[leftmargin=*]
+  \item Label 100 polygons with the provided tool and train the cause model.
+  \item Use every clear Sentinel-2 image, and add Sentinel-1 radar, which sees through clouds.
+  \item Add NASA FIRMS active fires.
+  \item Schedule the weekly run (\texttt{schtasks}) and retrain the detector each year.
+  \item Move the database to PostGIS if several forests are monitored.
+\end{enumerate}

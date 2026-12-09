@@ -1,0 +1,28 @@
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+The Maamora forest, next to Rabat, Salé and Kénitra, loses canopy to plantation harvests, clearing for farms
+and houses, summer fires and drought dieback. Annual loss maps such as Hansen Global Forest Change are
+published months after the year ends, too late to act. This project builds an \textbf{agentic system} that
+detects forest loss from free Sentinel-2 images \textbf{as soon as a clear image shows it}, estimates its
+\textbf{likely cause with a written reason}, and produces \textbf{geolocated alerts} (database, dashboard,
+exports, e-mail).
+
+The system follows subject 28 of the AI Agentique project catalogue. It is made of four agents ---
+\emph{Collecteur-Imagerie}, \emph{Détecteur-Changement}, \emph{Classificateur-Cause} and
+\emph{Alerteur-Géolocalisé} --- that never call each other but share files and one SQLite database. A
+deterministic, idempotent runner chains them, and an optional LLM supervisor (Groq) gives advice but can
+only read. Everything runs on a laptop CPU, with no deep-learning training.
+
+On spatial test blocks never used for any choice, a random forest on 26 per-pixel features reaches a pixel
+F1 of \textbf{0.68} for annual same-season detection, against 0.36 for a z-score baseline and 0.18 for the
+classic NDVI-difference rule. Replaying 2024 and 2025 image by image, a cut is flagged on the \textbf{first
+clear image after it} (median 0 days), \textbf{35--70 days before} the annual composite method and at
+least six months before an annual map; in 2025 it is 14 days ahead of NASA OPERA DIST. The cause rules
+classify all 7 detected EFFIS fires as fire. The full pipeline on five years takes 46 minutes, and a second
+run skips everything in 2.6 seconds. The early single-image mode finds 38--54\,\% of the loss patches; the
+misses are mostly small NDVI drops and cuts made after the last image of the season.
+
+\vspace{0.4cm}
+\noindent\textbf{Keywords:} agentic systems, multi-agent pipeline, remote sensing, Sentinel-2,
+deforestation, change detection, early warning, random forest, explainable classification.

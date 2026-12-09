@@ -1,0 +1,82 @@
+\chapter{Context and Objectives}
+
+\section{Context}
+Maamora is a Mediterranean lowland forest of about 130,000 ha on the Atlantic coast of Morocco, between
+Rabat, Salé and Kénitra. It mixes natural cork oak (\emph{Quercus suber}) with plantations of eucalyptus,
+pine and acacia, and is divided into five cantons from west to east. It is under pressure from several sides:
+\begin{itemize}[leftmargin=*]
+  \item the \textbf{cities} on its western edge (houses, roads, infrastructure);
+  \item \textbf{farms} on its northern and eastern edges (clearing for crops);
+  \item \textbf{plantation harvests}, which are planned forest management but still remove the canopy;
+  \item \textbf{summer fires};
+  \item \textbf{drought}, which makes the open cork-oak woodland browner every dry year and causes dieback.
+\end{itemize}
+Forest managers and the public need to know \textbf{where} canopy was lost, \textbf{when}, and
+\textbf{why}, quickly enough to act.
+
+\section{Problem statement}
+The reference map of forest loss, Hansen Global Forest Change \cite{hansen2013}, is \textbf{annual} and is
+published several months after the end of the year. Free satellite images, however, arrive much more often:
+Sentinel-2 \cite{drusch2012} images the same place every 5 days at 10 m. The question of the project is
+therefore:
+
+\begin{center}
+\fbox{\parbox{0.88\linewidth}{\centering\itshape How soon can free Sentinel-2 images show a forest cut in
+Maamora, and can the system say why it probably happened, with a reason a person can check?}}
+\end{center}
+
+Two difficulties make this hard in Maamora. First, the canopy is open and the soil sandy, so a clear-cut lowers
+NDVI by only 0.14--0.20, while the usual rule in the literature is a drop of 0.25. Second, the summer drought
+lowers NDVI every year: comparing a spring image with a summer image would flag the whole forest.
+
+\section{Related work}
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Annual maps.} Hansen GFC \cite{hansen2013} maps loss each year at 30 m from Landsat. It is the
+        standard reference but comes late.
+  \item \textbf{Near-real-time alerts.} GLAD alerts \cite{hansen2016glad} (Landsat) and RADD alerts
+        \cite{reiche2021radd} (Sentinel-1 radar) flag disturbances within weeks, but they are designed for humid
+        tropical forests. NASA OPERA DIST-ALERT \cite{opera_dist} combines Landsat and Sentinel-2 (an image every
+        2--3 days) and gives a first disturbance date; it is used here as a date reference.
+  \item \textbf{Time-series methods.} CCDC \cite{zhu2014ccdc} fits a harmonic model per pixel and flags breaks;
+        it needs long, dense series and heavy computation.
+  \item \textbf{Agentic systems.} The course \cite{chemlal_ch1,chemlal_ch2} presents agentic workflows as a
+        decomposition of a task into steps done by an LLM, code or tools, with design patterns such as
+        reflection, tool use and multi-agent collaboration. Subject 28 of the project catalogue
+        \cite{chemlal_catalogue} asks for four agents: \emph{Collecteur-Imagerie}, \emph{Détecteur-Changement},
+        \emph{Classificateur-Cause} and \emph{Alerteur-Géolocalisé}.
+\end{itemize}
+
+\section{Objectives}
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{Detect} forest loss of at least 0.5 ha from Sentinel-2 L2A images (10 m, free).
+  \item Detect it \textbf{early}: measure the delay between the first clear image that shows the loss and the
+        alert, and compare it with the annual method and with OPERA DIST.
+  \item Give a \textbf{likely cause} --- plantation harvest, fire, agriculture, urban / infrastructure,
+        degradation / other --- with a confidence and a reason a person can check, or \emph{unknown}.
+  \item Produce \textbf{alerts}: deduplicated, prioritised, geolocated, with before / after images, on a
+        dashboard and by e-mail.
+  \item Run as a \textbf{reproducible multi-agent pipeline} on a laptop, every step tested.
+\end{enumerate}
+
+\section{Constraints}
+\begin{center}
+\begin{tabularx}{\linewidth}{>{\bfseries}p{0.22\linewidth}L}
+\toprule
+\textbf{Constraint} & \textbf{Consequence in the design} \\
+\midrule
+CPU only & No GPU, no deep-learning training. A pretrained encoder is used for inference only; the learned
+           model is a random forest (117 s of training). \\
+Disk & Images are cropped to the AOI and stored once; total data under 8 GB (7.1 GB at the end). \\
+Same season & Every comparison is between the same season of different years, never two consecutive images of
+              different seasons. \\
+Secrets & API keys and SMTP settings in a \texttt{.env} file, never in the code, never committed. \\
+Human control & No real e-mail and no scheduled task without the user's agreement; e-mails are a dry run by
+                default. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Organisation of the report}
+Chapter~\ref{ch:data} presents the project and the data. Chapter~\ref{ch:method} describes the agentic
+architecture and the methods of each agent. Chapter~\ref{ch:results} gives the evaluation protocol and the
+results. Chapter~\ref{ch:discussion} analyses the errors, lists the limitations and concludes.

@@ -371,3 +371,14 @@ problems met. Detailed results are in the other documents:
    tiles for zooms 10-14 (~1,050 tiles and ~45 s per date; 29 dates = 30,489 tiles, 336 MB, 22 min; data folder 7.1 GB).
    The dashboard serves `/tiles/<date>/<z>/<x>/<y>.webp`, shows a date only once its visible tiles are loaded
    and preloads the next date, so playing does not flicker.
+
+## After v1.0 — final report in the faculty template
+
+1. **Report rebuilt in the structure of the faculty template** (`report` class, FSBM title page, header, chapters
+   in separate files): `docs/report/final_report.tex` + `chapters/` → `docs/report/final_report.pdf` (21 pages).
+   Order: title page (supervisor Pr. Chemlal Yman, course AI Agentique, 2026–2027), contents, list of figures,
+   abstract, abbreviations, 1 context and objectives (with related work), 2 project and data, 3 methodology and
+   agentic architecture (two code listings), 4 evaluation and results, 5 discussion / limitations / conclusion,
+   bibliography (20 references). Same numbers as `docs/final_results.md`; figures from `docs/figures/`. A
+   `logo_university.png` placed in `docs/report/` is shown on the title page automatically. The older single-file
+   report (`docs/final_report.*`) is kept unchanged.
