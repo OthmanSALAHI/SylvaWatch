@@ -382,3 +382,10 @@ problems met. Detailed results are in the other documents:
    bibliography (20 references). Same numbers as `docs/final_results.md`; figures from `docs/figures/`. A
    `logo_university.png` placed in `docs/report/` is shown on the title page automatically. The older single-file
    report (`docs/final_report.*`) is kept unchanged.
+2. **Screenshots of the redesigned dashboard** (headless Edge driven over the DevTools protocol, test server on
+   port 8502, 1600 × 1000): `docs/figures/dashboard_overview.jpg` (all 2,924 alerts, filter studio, insights),
+   `dashboard_detail.jpg` (high-priority filter, detail of alert A-EA2023-00412) and `dashboard_timelapse.jpg`
+   (same place on the 8 Sep 2022 and 6 May 2023 Sentinel-2 frames at zoom 14). Added to the report as
+   Figures 3.2, 3.3 and 4.6 (22 pages); the old `dashboard.jpg` is no longer used by the report. The time-lapse
+   shows that this 274 ha "fire" alert is a clearing turned into parcels (a small EFFIS fire of 27 Jun 2023 lies
+   within 1 km): used in § 5.1.3 as an example of a wrong cause.

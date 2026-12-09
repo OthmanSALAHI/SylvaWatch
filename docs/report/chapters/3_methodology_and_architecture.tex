@@ -176,13 +176,21 @@ least 80 polygons are labelled with the provided tool.
         false alarm) that write to the database history.
 \end{itemize}
 
+\fig[0.82]{dashboard_overview.jpg}{Dashboard on the real database (2,924 alerts): filter studio (left), key figures and map
+coloured by likely cause (centre), timeline of first detections with the play button (bottom), insights by cause,
+priority and province (right).}
+
+\fig{dashboard_timelapse.jpg}{\label{fig:tl}Sentinel-2 time-lapse at 10 m on alert A-EA2023-00412 (273.9 ha): image of 8 Sep 2022
+(left) and of 6 May 2023 (right). The woodland was cleared and divided into parcels; the alert outline (red) appears
+once the timeline reaches its first detection (26 Apr 2023).}
+
 \section{Reproducibility}
 All parameters are in \texttt{config.yaml}; the environment is \texttt{environment.yml} (conda). The test suite has
 \textbf{114 tests} (\texttt{pytest}), one file per phase.
 
 \begin{lstlisting}[style=jsonStyle,caption={Main commands.}]
 conda activate .\.conda\deforest
-python -m orchestrator.pipeline --incremental    # whole chain, new images only
+python -m orchestrator.pipeline --incremental    # new images only
 python dashboard/app.py                          # http://localhost:8501
 python -m pytest -q                              # 114 tests
 python tools/replay.py --year 2024 --until 2025-09-30 --split test
