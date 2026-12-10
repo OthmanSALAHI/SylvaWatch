@@ -25,7 +25,7 @@ from urllib.parse import parse_qs, urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from agents.common import get_logger, load_config, project_path  # noqa: E402
-from agents.db import AlertStore, InvalidTransition, open_store  # noqa: E402
+from agents.db import AlertStore, open_store  # noqa: E402
 
 log = get_logger("dashboard")
 HERE = Path(__file__).resolve().parent
@@ -200,8 +200,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
         if u.path == "/api/alerts":
             return self._json(alerts_geojson(self.store, q))
-        if u.path == "/api/stats":
-            return self._json(self.store.stats())
         if u.path == "/api/history":
             return self._json(self.store.history(q.get("id", [""])[0]))
         if u.path == "/api/overlay":
@@ -228,6 +226,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):  # noqa: N802
         u = urlparse(self.path)
+        # other websites cannot send this header without a CORS check this server never grants (no CSRF)
+        if self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json":
+            return self._json({"error": "Content-Type must be application/json"}, 415)
         n = int(self.headers.get("Content-Length", 0) or 0)
         try:
             data = json.loads(self.rfile.read(n) or b"{}")
@@ -236,9 +237,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if u.path == "/api/feedback":
                 return self._json(self.store.feedback(data["alert_id"], data["verdict"], data.get("note", "")))
-            if u.path == "/api/status":
-                return self._json(self.store.set_status(data["alert_id"], data["status"], data.get("note", "")))
-        except (KeyError, ValueError, InvalidTransition) as e:
+        except (KeyError, ValueError) as e:
             return self._json({"error": str(e)}, 400)
         self._send(404, b"not found", "text/plain")
 

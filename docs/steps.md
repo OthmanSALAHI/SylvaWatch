@@ -394,3 +394,15 @@ problems met. Detailed results are in the other documents:
    (replaced by the presentation), `progress.md` (summary already covered by this file) and the old dashboard
    screenshot `figures/dashboard.jpg`. LaTeX build files of `docs/report/` are now git-ignored. README links point
    to `docs/report/final_report.pdf`. All of these stay in the git history.
+
+## After v1.0 — audit fixes
+
+1. **Alert ids no longer collide.** Detection ids are renumbered on every run (`RS2025-00001`...), and a new polygon
+   with no matching alert reused the id `A-<det_id>` of an older alert at another place, overwriting its location
+   while keeping its status and feedback (reproduced: a new cut 20 km away inherited "false alarm"). A new alert
+   now gets a free id (`A-<det_id>-2`, ...). Test `test_renumbered_detection_does_not_overwrite_other_alert`.
+2. **Dashboard POSTs must be JSON** (`Content-Type: application/json`, else 415): another website could send a
+   plain-text POST to `127.0.0.1:8501` and change feedback (CSRF). Unused routes `/api/stats` and `/api/status`
+   removed. Test added to `test_dashboard_api`.
+3. `.claude/` (local preview settings pointing to temporary folders) is no longer tracked; the description in
+   `agents/__init__.py` no longer calls the agents "stubs". Tests: 115 passed.

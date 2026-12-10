@@ -177,10 +177,31 @@ def test_dashboard_api(tmp_path):
                                      data=json.dumps({"alert_id": "A1", "verdict": "false_alarm"}).encode())
         assert json.loads(urllib.request.urlopen(req).read())["status"] == "false_alarm"
         assert store.get("A1")["user_feedback"] == "false_alarm"
+        forged = urllib.request.Request(base + "/api/feedback", method="POST", headers={"Content-Type": "text/plain"},
+                                        data=json.dumps({"alert_id": "A1", "verdict": "real"}).encode())
+        with pytest.raises(urllib.error.HTTPError) as e:                    # what another website can send
+            urllib.request.urlopen(forged)
+        assert e.value.code == 415 and store.get("A1")["user_feedback"] == "false_alarm"
         with pytest.raises(urllib.error.HTTPError):
             urllib.request.urlopen(base + "/thumbs/../../config.yaml")          # no path traversal
     finally:
         srv.shutdown()
+
+
+def test_renumbered_detection_does_not_overwrite_other_alert(tmp_path):
+    store = AlertStore(tmp_path / "a.sqlite")
+    rec = {"area_ha": 4.0, "cause": "unknown", "cause_confidence": 0.0, "level": "alert", "priority": "low"}
+    utm = "EPSG:32629"
+    A.store_detection(store, CFG, "RS2025-00001", box(700000, 3780000, 700200, 3780200), utm, rec,
+                      "2025-05-01", "2025-05-01", "2025-04-01")
+    store.feedback("A-RS2025-00001", "false_alarm", "nothing on the ground")
+    # next run: the numbering restarts, the same id now belongs to a polygon 20 km away
+    aid, what = A.store_detection(store, CFG, "RS2025-00001", box(720000, 3790000, 720200, 3790200), utm, rec,
+                                  "2025-06-01", "2025-06-01", "2025-04-01")
+    assert (aid, what) == ("A-RS2025-00001-2", "created")
+    assert store.count() == 2
+    assert store.get(aid)["status"] == "new" and store.get(aid)["user_feedback"] is None
+    assert store.get("A-RS2025-00001")["status"] == "false_alarm"
 
 
 def test_is_duplicate_repairs_invalid_geometry():

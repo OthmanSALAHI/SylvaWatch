@@ -1,6 +1,9 @@
 # Secrets
 .env
 
+# Local Claude Code session settings (preview servers point to temporary folders)
+.claude/
+
 # LaTeX build files of the report
 docs/report/*.aux
 docs/report/*.log

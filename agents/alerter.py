@@ -180,7 +180,12 @@ def store_detection(store: AlertStore, cfg: dict, det_id: str, geom_utm, utm, re
             match = (a, old)
             break
     if match is None:
-        rec = {**rec, "alert_id": f"A-{det_id}", "detection_ids": det_id, "geometry": g4326,
+        # detection ids are renumbered on each run: never reuse the id of an alert at another place
+        aid, k = f"A-{det_id}", 1
+        while store.get(aid) is not None:
+            k += 1
+            aid = f"A-{det_id}-{k}"
+        rec = {**rec, "alert_id": aid, "detection_ids": det_id, "geometry": g4326,
                "lon": round(c4326.x, 6), "lat": round(c4326.y, 6), "first_detected_date": first,
                "confirmed_date": confirmed, "event_start": event_start}
         store.upsert(rec, "created")
